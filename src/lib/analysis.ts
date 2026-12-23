@@ -1,111 +1,14 @@
-import { AppData, Client, Friction, Goal, Progress, SKILLS, Trainee } from "./types";
+import { AppData, Client, Friction, Goal, Progress, Skill, SKILLS, Trainee } from "./types";
+import { Theme, themesOf } from "./points";
 import { addDays, daysBetween, jpDate } from "./util";
 
-/** つまずきの種類。言葉が含まれていれば当てはまるとみなす（外部サービス不要） */
-export interface Theme {
-  id: string;
-  label: string;
-  words: string[];
-  step: string;
-  tip: string;
-  answer: string;
-}
-
-export const THEMES: Theme[] = [
-  {
-    id: "price", label: "価格改定・単価の切り替えで迷う",
-    words: ["価格改定", "単価", "値段", "適用日", "旧価格", "新価格"],
-    step: "見積・受注の前に、価格改定の一覧で（取引先・商品・適用日）を確かめ、適用日より後なら新しい単価を使う",
-    tip: "「注文日」「出荷日」のどちらで切り替わるかを先に確認し、適用日の前と後の例を1つずつ一緒に見る。",
-    answer: "（　　　）日の（注文・出荷）分から新しい単価になります。迷ったら、金額を出す前に営業へ確認してください。",
-  },
-  {
-    id: "priority", label: "仕事の順番・期限の管理が難しい",
-    words: ["納期", "どれから", "優先", "急ぎ", "忘れて", "後回し", "漏れ", "同時に", "締め切り", "期限"],
-    step: "仕事を受けたら、相手・期限・次に連絡する日を（　　　）の一覧表に書き、朝と夕方に見直す",
-    tip: "毎朝5分、今日の仕事を期限順に一緒に並べる。「お客様を待たせているもの」から先に、という基準を伝える。",
-    answer: "お客様を待たせているものを先にします。迷ったら、朝の時間か、その場で「どれを先にしますか」と聞いてください。",
-  },
-  {
-    id: "phone", label: "電話の聞き取り・受け答えが難しい",
-    words: ["電話", "聞き取れ", "早口", "保留", "取り次"],
-    step: "相手の社名・名前・用件を復唱する。聞き取れないときは「恐れ入ります、もう一度お願いいたします」と聞き返す",
-    tip: "よくかかってくる取引先の一覧と、聞き返す言い方を電話の横に置く。1日1回、2分だけ電話の練習をする。",
-    answer: "何度聞き返しても大丈夫です。「恐れ入ります、もう一度お名前をお願いいたします」と伝えてください。",
-  },
-  {
-    id: "mail", label: "メールの書き方・送り先に迷う",
-    words: ["メール", "返信", "文面", "敬語", "CC", "件名", "宛先"],
-    step: "（　　　）のひな形を使って書き、送る前に宛先・CC・添付・日付・数量を確かめる",
-    tip: "用件別のひな形と、取引先ごとのCCの一覧を渡す。10分考えて書けなければ見せてもらう。",
-    answer: "（　　　）のひな形を使ってください。CCには（　　　）を入れます。",
-  },
-  {
-    id: "system", label: "社内システムの操作でつまずく",
-    words: ["システム", "登録", "ボタン", "画面", "商品コード", "検索", "エラー", "保存"],
-    step: "（　　　）の画面を開き、（　　　）を入力して登録する。番号が表示されたら完了",
-    tip: "使う画面だけに絞り、画面の写しに番号をふって渡す。「この番号が出たら完了」という目印を教える。",
-    answer: "（　　　）の画面で操作します。（　　　）と表示されていれば完了です。",
-  },
-  {
-    id: "judge", label: "判断の基準が分からない",
-    words: ["判断", "迷", "どっち", "どちら", "していいのか", "でいいのか", "違うこと"],
-    step: "迷いやすい場面では、次の基準で判断する：（　　　）のときは進める、（　　　）のときは止めて指導者に確認する",
-    tip: "「進める例」と「止める例」を1つずつ見せてから任せる。迷ったら止めて聞いてよいと伝える。",
-    answer: "判断の基準は（　　　）です。当てはまらないときは、作業を止めて指導者に確認してください。",
-  },
-  {
-    id: "ask", label: "質問・確認しづらい",
-    words: ["聞けま", "聞けな", "聞き返", "怖", "忙しそう", "失礼", "言い出", "申し訳"],
-    step: "分からないことがあれば、その場でメモし、（　　　）時の確認タイムに指導者へまとめて聞く",
-    tip: "こちらから1日2回、「困っていることは？」ではなく「どこまで進んだ？」と声をかける。聞く時間を先に決めておく。",
-    answer: "聞いて大丈夫です。「1点確認させてください」と声をかけてください。",
-  },
-  {
-    id: "term", label: "言葉の意味が分からない",
-    words: ["って言われた", "何の", "意味", "用語", "略", "専門"],
-    step: "作業の前に、この業務で使う言葉の意味を確認する：（　　　）＝（　　　）",
-    tip: "社内だけの言い方や略語は、使うたびに言いかえる。本人の言葉で説明し直してもらう。",
-    answer: "（　　　）という意味です。",
-  },
-  {
-    id: "place", label: "どこを見ればよいか分からない",
-    words: ["どこを見", "どこに", "探し", "見つか", "場所", "画面のどこ"],
-    step: "確認する場所は、画面の（　　　）にある（　　　）の欄。見本の画面を開いて位置を確かめる",
-    tip: "画面を指しながら「最初にここ、次にここ」と見る順番を伝える。画面の写しに印をつけて渡す。",
-    answer: "画面の（　　　）にある（　　　）の欄を見てください。",
-  },
-  {
-    id: "mismatch", label: "入力・金額が合わない",
-    words: ["合わな", "間違え", "入力し直", "ミス", "ずれ", "全角", "半角", "消費税"],
-    step: "数字や表記が合わないときは、入力し直す前に（　　　）を確認する。10分たっても分からなければ指導者に相談する",
-    tip: "よくあるずれの原因を先に見せる。やり直す前に声をかける目安の時間を決めておく。",
-    answer: "まず（　　　）を確認してください。全部やり直す前に相談して大丈夫です。",
-  },
-  {
-    id: "anxious", label: "できたか不安になる",
-    words: ["不安", "心配", "自信", "何回も", "緊張"],
-    step: "作業の最後に、（　　　）と表示されていることを確かめ、確認欄に印をつける",
-    tip: "「ここまでできたら完了」の目印を伝える。できた作業は具体的に言葉にして認める。",
-    answer: "（　　　）と表示されていれば完了しています。",
-  },
-];
-
-const FALLBACK: Omit<Theme, "id" | "label" | "words"> = {
-  step: "つまずきやすい点：（　　　）。作業の前に（　　　）を確認する",
-  tip: "どこで手が止まったかを一緒に再現し、その場面だけをもう一度やって見せる。",
-  answer: "（　　　）",
-};
-
-export const themesOf = (quote: string) => THEMES.filter((t) => t.words.some((w) => quote.includes(w)));
-
 export function makeDraft(f: Friction) {
-  const themes = themesOf(f.quote);
-  const base = themes[0] ?? FALLBACK;
+  const themes = themesOf(f);
+  const base = themes[0];
   return {
     themes,
     step: base.step,
-    tip: (themes.length ? themes : [FALLBACK]).map((t) => t.tip).join("\n"),
+    tip: themes.map((t) => t.tip).join("\n"),
     answer: base.answer,
     memo: `${jpDate(f.date)}の声への対応\n・${base.tip}\n・次に同じ作業をするときに、本人に手順を説明してもらって確かめる`,
   };
@@ -138,7 +41,7 @@ export const countByGuide = (data: AppData, items: Friction[]) =>
   tally(items, (f) => [{ key: f.guideId ?? "", label: guideName(data, f.guideId) }]);
 
 export const countByTheme = (items: Friction[]) =>
-  tally(items, (f) => themesOf(f.quote).map((t) => ({ key: t.id, label: t.label })));
+  tally(items, (f) => themesOf(f).map((t) => ({ key: t.id, label: t.short })));
 
 const STOP = new Set(["自分", "今日", "昨日", "毎回", "全部", "時間", "感じ", "場合", "本当", "先輩"]);
 
@@ -158,15 +61,20 @@ export interface CommonIssue { theme: Theme; voices: Friction[]; people: string[
 /** みんなに多いつまずき。同じ種類の声が2件以上あるものを、人数・件数の多い順に並べる */
 export function commonIssues(data: AppData): CommonIssue[] {
   const uniq = (a: string[]) => [...new Set(a)];
-  return THEMES.map((theme) => {
-    const voices = data.frictions.filter((f) => themesOf(f.quote).includes(theme));
-    return {
+  const groups = new Map<string, { theme: Theme; voices: Friction[] }>();
+  for (const f of data.frictions)
+    for (const theme of themesOf(f)) {
+      const g = groups.get(theme.id) ?? { theme, voices: [] };
+      g.voices.push(f);
+      groups.set(theme.id, g);
+    }
+  return [...groups.values()]
+    .map(({ theme, voices }) => ({
       theme, voices,
       people: uniq(voices.map((f) => voiceName(data, f)).filter((n) => n !== "匿名")),
       works: uniq(voices.filter((f) => f.guideId).map((f) => guideName(data, f.guideId))),
       open: voices.filter((f) => f.status === "未対応").length,
-    };
-  })
+    }))
     .filter((x) => x.voices.length >= 2)
     .sort((a, b) => b.people.length - a.people.length || b.voices.length - a.voices.length || b.open - a.open);
 }
@@ -201,6 +109,9 @@ export interface Issue {
   key: string;
   work: string;
   problem: string;
+  short: string;
+  todo: string;
+  skill: Skill;
   tier: Tier;
   score: number;
   reasons: string[];
@@ -208,6 +119,8 @@ export interface Issue {
   href: string;
   button: string;
   voices: Friction[];
+  /** この業務で出ている細かいつまずき */
+  points: string[];
 }
 
 const WEIGHT = { 高: 5, 中: 3, 低: 1 };
@@ -252,9 +165,15 @@ export function buildIssues(data: AppData, trainee: Trainee | null, now: string)
     const oldest = Math.max(0, ...voices.map(waited));
     const tier: Tier = high ? "今日中に" : g.late || g.follow || g.soon || top?.severity === "中" ? "今週中に" : "様子を見る";
     const score = voices.reduce((n, f) => n + WEIGHT[f.severity] + Math.min(3, Math.floor(waited(f) / 3)), 0) + g.late * 4 + g.follow * 2 + g.soon * 2;
+    const theme = top && themesOf(top)[0];
     return {
-      key, work: g.work, tier, voices, score,
-      problem: top ? themesOf(top.quote)[0]?.label ?? "困りごとが出ています"
+      key,
+      short: theme?.short ?? (top ? "困りごと" : g.late ? "予定より遅れ" : g.follow ? "要フォロー" : "期限が近い"),
+      todo: theme?.todo ?? (top ? "手が止まる所を一緒にやり直す" : "手順を一緒にもう一度やる"),
+      skill: data.guides.find((x) => x.id === g.guideId)?.skill ?? "その他",
+      points: [...new Set(voices.flatMap((f) => themesOf(f).map((x) => x.short)))],
+      work: g.work, tier, voices, score,
+      problem: top ? themesOf(top)[0].short
         : g.late ? "予定より遅れています" : g.follow ? "フォローが必要です" : "期限までに仕上げが必要です",
       reasons: [
         voices.length ? `未対応の声 ${voices.length}件${high ? `（うち深刻度 高 ${high}件）` : ""}` : "",

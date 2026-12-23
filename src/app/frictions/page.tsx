@@ -3,7 +3,8 @@
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { Bars, Button, cardCls, ConfirmButton, Field, inputCls, Modal, PageHead, Quote, Select, Tag } from "@/components/ui";
-import { countByGuide, countBySkill, countByTheme, countWords, guideName, makeDraft, THEMES, themesOf, voiceName } from "@/lib/analysis";
+import { countByGuide, countBySkill, countByTheme, countWords, guideName, makeDraft, voiceName } from "@/lib/analysis";
+import { POINT_NAMES, themesOf } from "@/lib/points";
 import { useStore } from "@/lib/store";
 import { Advice, Friction, FRICTION_STATUSES, FrictionStatus, SEVERITIES } from "@/lib/types";
 import { jpDate, newId, today } from "@/lib/util";
@@ -20,7 +21,7 @@ function DraftModal({ f, onClose }: { f: Friction; onClose: () => void }) {
     <Modal title="声をもとにした下書き" onClose={onClose}>
       <div className="space-y-4">
         <Quote text={f.quote} />
-        <p className="text-sub">見つかった傾向：{d.themes.map((t) => t.label).join("、") || "当てはまるものなし"}。（　　　）を埋めてから反映してください。不要な欄は空にできます。</p>
+        <p className="text-sub">見つかった傾向：{d.themes.map((t) => t.short).join("、")}。（　　　）を埋めてから反映してください。不要な欄は空にできます。</p>
         <Field label="反映先の手順書"><Select value={guideId} onChange={setGuideId} options={[{ value: "", label: "選んでください" }, ...data.guides.map((g) => ({ value: g.id, label: g.title }))]} /></Field>
         <Field label="手順に追記する文"><textarea rows={3} className={inputCls} value={d.step} onChange={(e) => setD({ ...d, step: e.target.value })} /></Field>
         <Field label="指導のポイントに追記する文"><textarea rows={3} className={inputCls} value={d.tip} onChange={(e) => setD({ ...d, tip: e.target.value })} /></Field>
@@ -100,7 +101,7 @@ function Frictions() {
   const patch = (id: string, p: Partial<Friction>) => update((d) => ({ ...d, frictions: d.frictions.map((f) => (f.id === id ? { ...f, ...p } : f)) }));
 
   const list = data.frictions
-    .filter((f) => (!who || (f.traineeId ?? "none") === who) && (!guide || (f.guideId ?? "none") === guide) && (!status || f.status === status) && (!word || f.quote.includes(word)) && (!theme || themesOf(f.quote).some((t) => t.id === theme)))
+    .filter((f) => (!who || (f.traineeId ?? "none") === who) && (!guide || (f.guideId ?? "none") === guide) && (!status || f.status === status) && (!word || f.quote.includes(word)) && (!theme || themesOf(f).some((t) => t.id === theme)))
     .sort((a, b) => Number(b.id === opened) - Number(a.id === opened) || b.date.localeCompare(a.date));
   const people = [...data.trainees.map((t) => ({ value: t.id, label: t.name })), { value: "none", label: "匿名" }];
   const guideOpts = data.guides.map((g) => ({ value: g.id, label: g.title }));
@@ -114,7 +115,7 @@ function Frictions() {
       <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <Field label="新人"><Select value={who} onChange={setWho} options={[{ value: "", label: "全員" }, ...people]} /></Field>
         <Field label="業務"><Select value={guide} onChange={setGuide} options={[{ value: "", label: "すべて" }, ...guideOpts, { value: "none", label: "業務の指定なし" }]} /></Field>
-        <Field label="つまずきの種類"><Select value={theme} onChange={setTheme} options={[{ value: "", label: "すべて" }, ...THEMES.map((t) => ({ value: t.id, label: t.label }))]} /></Field>
+        <Field label="つまずき"><Select value={theme} onChange={setTheme} options={[{ value: "", label: "すべて" }, ...countByTheme(data.frictions).map((c) => ({ value: c.key, label: `${c.label}（${c.count}）` }))]} /></Field>
         <Field label="対応"><Select value={status} onChange={setStatus} options={[{ value: "", label: "すべて" }, ...FRICTION_STATUSES]} /></Field>
         <Field label="言葉で探す"><input type="search" className={inputCls} value={word} onChange={(e) => setWord(e.target.value)} /></Field>
       </div>
@@ -126,7 +127,8 @@ function Frictions() {
           {list.map((f) => (
             <article key={f.id} className={`${cardCls} ${f.id === opened ? "!border-main ring-2 ring-main" : ""}`}>
               <Quote text={f.quote} />
-              <p className="mt-3 text-sub"><b className="text-lg text-ink">{voiceName(data, f)}</b>・{jpDate(f.date)}・{guideName(data, f.guideId)} <Tag value={f.severity} prefix="深刻度 " /></p>
+              <p className="mt-3 text-sub"><b className="text-lg text-ink">{voiceName(data, f)}</b>・{jpDate(f.date)}・{guideName(data, f.guideId)} <Tag value={f.severity} prefix="深刻度 " /> <Tag value={f.status} /></p>
+              <ul aria-label="つまずき" className="mt-2 flex flex-wrap gap-1.5">{themesOf(f).map((x) => <li key={x.id} className="rounded-md bg-main-soft px-2 py-0.5 text-sm font-bold text-main">{x.short}</li>)}</ul>
               {f.advices.length > 0 && (
                 <section aria-label="アドバイス" className="mt-3 rounded-lg bg-main-soft px-4 py-3">
                   <h3 className="font-bold">アドバイス</h3>
@@ -145,19 +147,27 @@ function Frictions() {
                 </section>
               )}
               {f.memo && <p className="mt-2 whitespace-pre-wrap">指導者メモ：{f.memo}</p>}
-              <div className="mt-3 flex flex-wrap items-center gap-2">
+              <div className="mt-3 flex flex-wrap items-start gap-2">
                 <Button kind="main" onClick={() => setAdvising({ f })}>アドバイスを書く</Button>
-                <Button onClick={() => setDraft(f)}>追記案と指導メモを作る</Button>
-                <span className="w-44"><Select label="対応の状況" value={f.status} options={FRICTION_STATUSES} onChange={(s) => patch(f.id, { status: s })} /></span>
-                <span className="w-44"><Select label="誰の声か" value={f.traineeId ?? "none"} options={people.map((o) => (o.value === "none" && f.speaker ? { ...o, label: f.speaker } : o))} onChange={(v) => patch(f.id, v === "none" ? { traineeId: null } : { traineeId: v, speaker: undefined })} /></span>
-                <ConfirmButton label="削除" confirm="本当に削除する" onConfirm={() => update((d) => ({ ...d, frictions: d.frictions.filter((x) => x.id !== f.id) }))} />
+                <details className="min-w-0 flex-1">
+                  <summary className="px-2 py-2 font-bold text-main">そのほか</summary>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <label className="w-full text-sm">つまずきを自分の言葉で（空欄なら自動）
+                      <input list="points" className={inputCls} placeholder={themesOf(f)[0].short} value={f.point ?? ""} onChange={(e) => patch(f.id, { point: e.target.value || undefined })} />
+                    </label>
+                    <Button onClick={() => setDraft(f)}>追記案と指導メモを作る</Button>
+                    <span className="w-44"><Select label="対応の状況" value={f.status} options={FRICTION_STATUSES} onChange={(s) => patch(f.id, { status: s })} /></span>
+                    <span className="w-44"><Select label="誰の声か" value={f.traineeId ?? "none"} options={people.map((o) => (o.value === "none" && f.speaker ? { ...o, label: f.speaker } : o))} onChange={(v) => patch(f.id, v === "none" ? { traineeId: null } : { traineeId: v, speaker: undefined })} /></span>
+                    <ConfirmButton label="削除" confirm="本当に削除する" onConfirm={() => update((d) => ({ ...d, frictions: d.frictions.filter((x) => x.id !== f.id) }))} />
+                  </div>
+                </details>
               </div>
             </article>
           ))}
         </section>
         <aside className="space-y-6">
-          <section className={cardCls}><h2 className="mb-3 text-lg font-bold">つまずきやすいポイント</h2><Bars rows={countByTheme(list)} empty="まだ傾向は見つかっていません。" />
-            <p className="mt-3 text-sm text-sub">原文に含まれる言葉から自動で分類した目安です。1つの声が複数に入ることがあります。</p></section>
+          <section className={cardCls}><h2 className="mb-3 text-lg font-bold">細かいつまずき</h2><Bars rows={countByTheme(list)} empty="まだ傾向は見つかっていません。" />
+            <p className="mt-3 text-sm text-sub">言葉から自動で分けた目安です。違うときは「そのほか」で直せます。</p></section>
           <section className={cardCls}><h2 className="mb-3 text-lg font-bold">力ごとの件数</h2><Bars rows={countBySkill(data, list)} empty="声がありません。" /></section>
           <section className={cardCls}><h2 className="mb-3 text-lg font-bold">業務ごとの件数</h2><Bars rows={countByGuide(data, list)} empty="声がありません。" /></section>
           <section className={cardCls}><h2 className="mb-3 text-lg font-bold">くり返し出てくる言葉</h2>
@@ -166,6 +176,7 @@ function Frictions() {
         </aside>
       </div>
 
+      <datalist id="points">{POINT_NAMES.map((x) => <option key={x} value={x} />)}</datalist>
       {draft && <DraftModal key={draft.id} f={draft} onClose={() => setDraft(null)} />}
       {advising && <AdviceModal f={advising.f} initial={advising.a} onClose={() => setAdvising(null)} />}
       {adding && (
@@ -177,6 +188,7 @@ function Frictions() {
           }}>
             <Field label="新人の言葉（原文）" hint="登録後は書き換えられません"><textarea required rows={5} className={`${inputCls} !bg-voice text-lg`} value={adding.quote} onChange={(e) => setAdding({ ...adding, quote: e.target.value })} /></Field>
             <Field label="誰の声か" hint="言いにくい内容は「匿名」を選べます"><Select value={adding.traineeId ?? "none"} options={[...(adding.traineeId === "?" ? [{ value: "?", label: "選んでください" }] : []), ...people]} onChange={(v) => setAdding({ ...adding, traineeId: v === "none" ? null : v })} /></Field>
+            <Field label="何につまずいた？" hint="短く。空欄なら自動で分けます"><input list="points" className={inputCls} placeholder="例：似た商品コードの選び間違い" value={adding.point ?? ""} onChange={(e) => setAdding({ ...adding, point: e.target.value || undefined })} /></Field>
             <Field label="関連する業務"><Select value={adding.guideId ?? ""} options={[{ value: "", label: "指定なし" }, ...guideOpts]} onChange={(v) => setAdding({ ...adding, guideId: v || null })} /></Field>
             <Field label="発生日"><input type="date" required className={inputCls} value={adding.date} onChange={(e) => setAdding({ ...adding, date: e.target.value })} /></Field>
             <Field label="深刻度"><Select value={adding.severity} options={SEVERITIES} onChange={(s) => setAdding({ ...adding, severity: s })} /></Field>

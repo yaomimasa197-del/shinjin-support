@@ -66,6 +66,8 @@ export interface Friction {
   date: string;
   /** 新人の言葉（原文）。登録後は変更しない */
   quote: string;
+  /** 何につまずいたか（細かい分類）。空なら原文から自動で決める */
+  point?: string;
   severity: Severity;
   status: FrictionStatus;
   /** 指導者だけの覚え書き */
