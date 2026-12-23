@@ -3,7 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { Bars, Button, cardCls, ConfirmButton, Field, inputCls, Modal, PageHead, Quote, Select, Tag } from "@/components/ui";
-import { countByGuide, countByTheme, countWords, guideName, makeDraft } from "@/lib/analysis";
+import { countByGuide, countByTheme, countWords, guideName, makeDraft, voiceName } from "@/lib/analysis";
 import { useStore } from "@/lib/store";
 import { Advice, Friction, FRICTION_STATUSES, FrictionStatus, SEVERITIES } from "@/lib/types";
 import { jpDate, newId, today } from "@/lib/util";
@@ -49,6 +49,8 @@ function DraftModal({ f, onClose }: { f: Friction; onClose: () => void }) {
 function AdviceModal({ f, initial, onClose }: { f: Friction; initial?: Advice; onClose: () => void }) {
   const { update, setNotice } = useStore();
   const [text, setText] = useState(initial?.text ?? "");
+  const canResolve = !initial && f.status === "未対応";
+  const [resolve, setResolve] = useState(true);
   return (
     <Modal title={initial ? "アドバイスを直す" : "アドバイスを書く"} onClose={onClose}>
       <form className="space-y-4" onSubmit={(e) => {
@@ -57,7 +59,8 @@ function AdviceModal({ f, initial, onClose }: { f: Friction; initial?: Advice; o
         const next: Advice = initial ? { ...initial, text } : { id: newId(), date: today(), text };
         update((d) => ({
           ...d, frictions: d.frictions.map((x) => x.id !== f.id ? x : {
-            ...x, advices: initial ? x.advices.map((a) => (a.id === initial.id ? next : a)) : [...x.advices, next],
+            ...x, status: canResolve && resolve ? "指導反映済み" : x.status,
+            advices: initial ? x.advices.map((a) => (a.id === initial.id ? next : a)) : [...x.advices, next],
           }),
         }));
         setNotice("アドバイスを保存しました");
@@ -67,6 +70,12 @@ function AdviceModal({ f, initial, onClose }: { f: Friction; initial?: Advice; o
         <Field label="アドバイス" hint="次にどうすればよいかを、本人に話すつもりで書きます">
           <textarea required rows={5} className={inputCls} value={text} onChange={(e) => setText(e.target.value)} />
         </Field>
+        {canResolve && (
+          <label className="flex items-center gap-2">
+            <input type="checkbox" className="size-5 accent-main" checked={resolve} onChange={(e) => setResolve(e.target.checked)} />
+            この困りごとを「指導反映済み」にする
+          </label>
+        )}
         <div className="flex flex-wrap gap-2">
           <Button kind="main" type="submit">アドバイスを保存する</Button>
           {!text && <Button onClick={() => setText(makeDraft(f).answer)}>文例を入れる</Button>}
@@ -78,9 +87,11 @@ function AdviceModal({ f, initial, onClose }: { f: Friction; initial?: Advice; o
 
 function Frictions() {
   const { data, update, setNotice } = useStore();
-  const opened = useSearchParams().get("open");
-  const [guide, setGuide] = useState("");
-  const [status, setStatus] = useState<FrictionStatus | "">("");
+  const params = useSearchParams();
+  const opened = params.get("open");
+  const [who, setWho] = useState(params.get("who") ?? "");
+  const [guide, setGuide] = useState(params.get("guide") ?? "");
+  const [status, setStatus] = useState<FrictionStatus | "">(FRICTION_STATUSES.find((s) => s === params.get("status")) ?? "");
   const [word, setWord] = useState("");
   const [adding, setAdding] = useState<Friction | null>(null);
   const [draft, setDraft] = useState<Friction | null>(null);
@@ -88,18 +99,20 @@ function Frictions() {
   const patch = (id: string, p: Partial<Friction>) => update((d) => ({ ...d, frictions: d.frictions.map((f) => (f.id === id ? { ...f, ...p } : f)) }));
 
   const list = data.frictions
-    .filter((f) => (!guide || f.guideId === guide) && (!status || f.status === status) && (!word || f.quote.includes(word)))
+    .filter((f) => (!who || (f.traineeId ?? "none") === who) && (!guide || (f.guideId ?? "none") === guide) && (!status || f.status === status) && (!word || f.quote.includes(word)))
     .sort((a, b) => Number(b.id === opened) - Number(a.id === opened) || b.date.localeCompare(a.date));
+  const people = [...data.trainees.map((t) => ({ value: t.id, label: t.name })), { value: "none", label: "匿名" }];
   const guideOpts = data.guides.map((g) => ({ value: g.id, label: g.title }));
 
   return (
     <>
-      <PageHead title="つまずきの声" lead="新人の言葉を、匿名のまま、言いかえずに残します。">
-        <Button kind="main" onClick={() => setAdding({ id: newId(), guideId: null, date: today(), quote: "", severity: "中", status: "未対応", memo: "", advices: [] })}>声を記録する</Button>
+      <PageHead title="つまずきの声" lead="誰が何でつまずいたかを、本人の言葉のまま残します。">
+        <Button kind="main" onClick={() => setAdding({ id: newId(), traineeId: who === "none" ? null : who || "?", guideId: null, date: today(), quote: "", severity: "中", status: "未対応", memo: "", advices: [] })}>声を記録する</Button>
       </PageHead>
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-3">
-        <Field label="業務"><Select value={guide} onChange={setGuide} options={[{ value: "", label: "すべて" }, ...guideOpts]} /></Field>
+      <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Field label="新人"><Select value={who} onChange={setWho} options={[{ value: "", label: "全員" }, ...people]} /></Field>
+        <Field label="業務"><Select value={guide} onChange={setGuide} options={[{ value: "", label: "すべて" }, ...guideOpts, { value: "none", label: "業務の指定なし" }]} /></Field>
         <Field label="対応"><Select value={status} onChange={setStatus} options={[{ value: "", label: "すべて" }, ...FRICTION_STATUSES]} /></Field>
         <Field label="言葉で探す"><input type="search" className={inputCls} value={word} onChange={(e) => setWord(e.target.value)} /></Field>
       </div>
@@ -111,7 +124,7 @@ function Frictions() {
           {list.map((f) => (
             <article key={f.id} className={`${cardCls} ${f.id === opened ? "!border-main ring-2 ring-main" : ""}`}>
               <Quote text={f.quote} />
-              <p className="mt-3 text-sub">匿名・{jpDate(f.date)}・{guideName(data, f.guideId)} <Tag value={f.severity} prefix="深刻度 " /></p>
+              <p className="mt-3 text-sub"><b className="text-lg text-ink">{voiceName(data, f)}</b>・{jpDate(f.date)}・{guideName(data, f.guideId)} <Tag value={f.severity} prefix="深刻度 " /></p>
               {f.advices.length > 0 && (
                 <section aria-label="アドバイス" className="mt-3 rounded-lg bg-main-soft px-4 py-3">
                   <h3 className="font-bold">アドバイス</h3>
@@ -134,6 +147,7 @@ function Frictions() {
                 <Button kind="main" onClick={() => setAdvising({ f })}>アドバイスを書く</Button>
                 <Button onClick={() => setDraft(f)}>追記案と指導メモを作る</Button>
                 <span className="w-44"><Select label="対応の状況" value={f.status} options={FRICTION_STATUSES} onChange={(s) => patch(f.id, { status: s })} /></span>
+                <span className="w-44"><Select label="誰の声か" value={f.traineeId ?? "none"} options={people.map((o) => (o.value === "none" && f.speaker ? { ...o, label: f.speaker } : o))} onChange={(v) => patch(f.id, v === "none" ? { traineeId: null } : { traineeId: v, speaker: undefined })} /></span>
                 <ConfirmButton label="削除" confirm="本当に削除する" onConfirm={() => update((d) => ({ ...d, frictions: d.frictions.filter((x) => x.id !== f.id) }))} />
               </div>
             </article>
@@ -159,12 +173,12 @@ function Frictions() {
             update((d) => ({ ...d, frictions: [...d.frictions, adding] })); setAdding(null); setNotice("声を原文のまま記録しました");
           }}>
             <Field label="新人の言葉（原文）" hint="登録後は書き換えられません"><textarea required rows={5} className={`${inputCls} !bg-voice text-lg`} value={adding.quote} onChange={(e) => setAdding({ ...adding, quote: e.target.value })} /></Field>
-            <p className="text-sub">名前は記録されません。言葉の中に名前や、本人だと分かる内容がないかを確かめてください。</p>
+            <Field label="誰の声か" hint="言いにくい内容は「匿名」を選べます"><Select value={adding.traineeId ?? "none"} options={[...(adding.traineeId === "?" ? [{ value: "?", label: "選んでください" }] : []), ...people]} onChange={(v) => setAdding({ ...adding, traineeId: v === "none" ? null : v })} /></Field>
             <Field label="関連する業務"><Select value={adding.guideId ?? ""} options={[{ value: "", label: "指定なし" }, ...guideOpts]} onChange={(v) => setAdding({ ...adding, guideId: v || null })} /></Field>
             <Field label="発生日"><input type="date" required className={inputCls} value={adding.date} onChange={(e) => setAdding({ ...adding, date: e.target.value })} /></Field>
             <Field label="深刻度"><Select value={adding.severity} options={SEVERITIES} onChange={(s) => setAdding({ ...adding, severity: s })} /></Field>
             <Field label="対応の状況"><Select value={adding.status} options={FRICTION_STATUSES} onChange={(s) => setAdding({ ...adding, status: s })} /></Field>
-            <Button kind="main" type="submit">この声を記録する</Button>
+            <Button kind="main" type="submit" disabled={adding.traineeId === "?"}>この声を記録する</Button>
           </form>
         </Modal>
       )}

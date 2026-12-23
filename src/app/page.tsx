@@ -1,102 +1,128 @@
 "use client";
 
 import Link from "next/link";
-import { Bars, cardCls, Meter, PageHead, Quote, Tag } from "@/components/ui";
-import { buildAlerts, countByGuide, dueDate, getProgress, guideName } from "@/lib/analysis";
+import { cardCls, PageHead, Quote, Tag } from "@/components/ui";
+import { buildIssues, dueText, Issue, LEVELS, Tier, traineeStatus } from "@/lib/analysis";
 import { useStore } from "@/lib/store";
-import { GOAL_STATUSES } from "@/lib/types";
+import { Trainee } from "@/lib/types";
 import { addDays, daysBetween, jpDate, today } from "@/lib/util";
+
+const TIER_CLS: Record<Tier, string> = {
+  今日中に: "bg-bad text-white",
+  今週中に: "bg-[#fff0dc] text-warn",
+  様子を見る: "bg-page text-sub",
+};
+const linkBtn = "inline-block whitespace-nowrap rounded-lg border px-4 py-2 font-bold";
+
+function IssueList({ issues }: { issues: Issue[] }) {
+  return (
+    <ol className="space-y-4">
+      {issues.map((x, i) => (
+        <li key={x.key} className={i ? "border-t border-line pt-4" : ""}>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className={`rounded-md px-2 py-0.5 text-sm font-bold ${TIER_CLS[x.tier]}`}>{x.tier}</span>
+            <h3 className={`font-bold ${i ? "" : "text-xl"}`}>{i + 1}. {x.work}：{x.problem}</h3>
+          </div>
+          <p className="text-sm text-sub">{x.reasons.join("・")}</p>
+          <div className="mt-2 flex flex-wrap items-center gap-3 rounded-lg bg-main-soft p-3">
+            <p className="min-w-0 flex-1 basis-64"><b className="block text-sm text-main">次に指導すること</b><span className={i ? "" : "font-bold"}>{x.action}</span></p>
+            <Link href={x.href} className={`${linkBtn} ${i ? "border-line bg-white hover:border-main" : "border-main bg-main text-white hover:opacity-90"}`}>{x.button}</Link>
+          </div>
+          {x.voices.length > 0 && (
+            <details className="mt-2">
+              <summary className="font-bold text-main">本人の言葉を読む（{x.voices.length}件）</summary>
+              <ul className="mt-2 space-y-3">
+                {x.voices.map((f) => (
+                  <li key={f.id}><Quote text={f.quote} /><p className="mt-1 text-sub">{jpDate(f.date)} <Tag value={f.severity} prefix="深刻度 " /></p></li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function Person({ t, issues, now }: { t: Trainee; issues: Issue[]; now: string }) {
+  const { data } = useStore();
+  const s = traineeStatus(data, t, now);
+  return (
+    <section aria-label={t.name} className={`${cardCls} grid gap-6 lg:grid-cols-[15rem_1fr]`}>
+      <div>
+        <h2 className="text-2xl font-bold">{t.name}</h2>
+        <p className="text-sub">入社{daysBetween(t.startDate, now) + 1}日目</p>
+        <p className="mt-3 text-xl font-bold">レベル{s.level}<span className="text-base font-normal text-sub"> / 5</span></p>
+        <div role="img" aria-label={`5段階中${s.level}`} className="my-1 flex gap-1">
+          {LEVELS.map((l, i) => <span key={l} title={`レベル${i + 1} ${l}`} className={`h-2.5 flex-1 rounded-sm ${i < s.level ? "bg-chart" : "bg-line"}`} />)}
+        </div>
+        <p className="font-bold">{s.label}</p>
+        <p className="text-sub">目標 {s.items.length}件中{s.done.length}件 達成</p>
+        {s.next && (
+          <div className="mt-4">
+            <p className="text-sub">次の目標</p>
+            <p className="font-bold">{s.next.goal.title}</p>
+            <p className={s.next.left < 0 ? "font-bold text-bad" : "text-sub"}>{s.next.left < 0 && "! "}{dueText(s.next.left)}・達成度{s.next.p.percent}%</p>
+            {s.next.p.memo && <p className="text-sm text-sub">メモ：{s.next.p.memo}</p>}
+          </div>
+        )}
+        <Link href={`/goals?trainee=${t.id}`} className={`${linkBtn} mt-4 border-line hover:bg-main-soft`}>進み具合を記録する</Link>
+      </div>
+      <div className="min-w-0">
+        {issues.length > 0 ? <IssueList issues={issues} /> : (
+          <>
+            <p className="font-bold text-ok">✓ 未解決のつまずきはありません</p>
+            <p className="mt-2 rounded-lg bg-main-soft p-3"><b className="block text-sm text-main">次に指導すること</b><span className="font-bold">{s.action}</span></p>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
 
 export default function Dashboard() {
   const { data } = useStore();
   const now = today();
-  const alerts = buildAlerts(data, now);
-  const people = data.trainees.map((t) => {
-    const items = data.goals.map((g) => ({ g, p: getProgress(data, t.id, g.id) }));
-    const done = items.filter((x) => x.p.status === "達成").length;
-    return {
-      t, items, done,
-      rate: items.length ? Math.round((done / items.length) * 100) : 0,
-      late: items.filter((x) => x.p.status !== "達成" && dueDate(t, x.g) < now).length,
-      follow: items.filter((x) => x.p.status === "要フォロー").length,
-    };
-  });
-  const sum = (f: (p: (typeof people)[number]) => number) => people.reduce((n, p) => n + f(p), 0);
-  const recent = data.frictions.filter((f) => f.date >= addDays(now, -6) && f.date <= now).length;
-  const open = data.frictions.filter((f) => f.status === "未対応");
-  const latest = [...data.frictions].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3);
+  const order = { 今日中に: 0, 今週中に: 1, 様子を見る: 2 };
+  const rank = (x: Issue[]) => (x.length ? order[x[0].tier] : 3);
+  const sum = (x: Issue[]) => x.reduce((n, i) => n + i.score, 0);
+  const people = data.trainees
+    .map((t) => ({ t, issues: buildIssues(data, t, now) }))
+    .sort((a, b) => rank(a.issues) - rank(b.issues) || sum(b.issues) - sum(a.issues));
+  const anonymous = buildIssues(data, null, now);
+  const status = data.trainees.map((t) => traineeStatus(data, t, now));
+  const total = (f: (p: (typeof status)[number]) => number) => status.reduce((n, p) => n + f(p), 0);
   const kpis = [
-    ["達成した目標", `${sum((p) => p.done)} / ${data.goals.length * people.length}`, "/goals"],
-    ["期限を過ぎた目標", `${sum((p) => p.late)}件`, "/goals"],
-    ["要フォローの目標", `${sum((p) => p.follow)}件`, "/goals"],
-    ["直近7日のつまずきの声", `${recent}件`, "/frictions"],
+    ["達成した目標", `${total((p) => p.done.length)} / ${total((p) => p.items.length)}`],
+    ["期限を過ぎた目標", `${total((p) => p.late)}件`],
+    ["未対応の声", `${data.frictions.filter((f) => f.status === "未対応").length}件`],
+    ["直近7日の声", `${data.frictions.filter((f) => f.date >= addDays(now, -6) && f.date <= now).length}件`],
   ];
 
   return (
     <>
-      <PageHead title="全体の状況" lead={`${jpDate(now)}時点。上から順に確認すると、次に指導することが分かります。`} />
-      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {kpis.map(([label, value, href]) => (
-          <Link key={label} href={href} className={`${cardCls} hover:border-main`}>
-            <span className="text-sub">{label}</span>
-            <span className="block text-3xl font-bold">{value}</span>
-          </Link>
-        ))}
-      </div>
-
-      <div className="grid items-start gap-6 lg:grid-cols-[3fr_2fr]">
-        <section className={cardCls}>
-          <h2 className="mb-3 text-lg font-bold">次に指導すること（{alerts.length}件）</h2>
-          {!alerts.length && <p className="text-sub">急ぎの対応はありません。</p>}
-          <ul className="divide-y divide-line">
-            {alerts.slice(0, 6).map((a) => (
-              <li key={a.id} className="py-3">
-                <Link href={a.href} className="block rounded-lg hover:bg-main-soft">
-                  <span className={`mr-2 font-bold ${a.level === "急ぎ" ? "text-bad" : "text-warn"}`}>{a.level === "急ぎ" ? "! 急ぎ" : "△ 注意"}</span>
-                  <b>{a.who}：{a.title}</b>
-                  <span className="block text-sub">{a.reason}</span>
-                  <span className="block">次の一手：{a.next}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-          {alerts.length > 6 && <p className="text-sub">ほか{alerts.length - 6}件は「目標と進み具合」「つまずきの声」で確認できます。</p>}
-        </section>
-        <section className={cardCls}>
-          <h2 className="mb-3 text-lg font-bold">今つまずいている業務（未対応の声）</h2>
-          <Bars rows={countByGuide(data, open).slice(0, 5)} empty="未対応の声はありません。" />
-        </section>
-      </div>
-
-      <h2 className="mb-3 mt-8 text-lg font-bold">新人ごとの達成率</h2>
+      <PageHead title="一人ひとりの課題と次の一手" lead={`${jpDate(now)}時点。急いで声をかけたい人から順に並んでいます。`} />
       {!people.length && <p className="text-sub">「目標と進み具合」から新人を登録してください。</p>}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {people.map(({ t, items, done, rate, late }) => (
-          <Link key={t.id} href={`/goals?trainee=${t.id}`} className={`${cardCls} hover:border-main`}>
-            <b className="text-lg">{t.name}</b>
-            <span className="ml-2 text-sub">入社{daysBetween(t.startDate, now) + 1}日目</span>
-            <p className="mb-1 mt-2"><span className="text-3xl font-bold">{rate}%</span> <span className="text-sub">{items.length}件中{done}件 達成</span></p>
-            <Meter value={rate} label={`${t.name}の達成率`} />
-            <p className="mt-3 flex flex-wrap gap-1.5">
-              {GOAL_STATUSES.map((s) => {
-                const n = items.filter((x) => x.p.status === s).length;
-                return n > 0 && <span key={s}><Tag value={s} /> {n}</span>;
-              })}
-            </p>
-            {late > 0 && <p className="mt-2 font-bold text-bad">! 期限超過 {late}件</p>}
-          </Link>
-        ))}
+      <div className="space-y-5">
+        {people.map(({ t, issues }) => <Person key={t.id} t={t} issues={issues} now={now} />)}
+        {anonymous.length > 0 && (
+          <section className={cardCls}>
+            <h2 className="mb-3 text-xl font-bold">匿名の声・一覧にいない人の声</h2>
+            <IssueList issues={anonymous} />
+          </section>
+        )}
       </div>
 
-      <h2 className="mb-3 mt-8 text-lg font-bold">最新のつまずきの声（原文）</h2>
-      <div className="space-y-4">
-        {latest.map((f) => (
-          <Link key={f.id} href={`/frictions?open=${f.id}`} className={`${cardCls} block hover:border-main`}>
-            <Quote text={f.quote} />
-            <p className="mt-2 text-sub">匿名・{jpDate(f.date)}・{guideName(data, f.guideId)}・アドバイス{f.advices.length}件 <Tag value={f.status} /></p>
-          </Link>
-        ))}
-      </div>
+      <details className="mt-8">
+        <summary className="font-bold text-main">全体の数字と、順番・レベルの決め方</summary>
+        <dl className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {kpis.map(([k, v]) => <div key={k} className={cardCls}><dt className="text-sub">{k}</dt><dd className="text-2xl font-bold">{v}</dd></div>)}
+        </dl>
+        <div className={`${cardCls} mt-3 space-y-2`}>
+          <p><b>今日中に</b>：深刻度「高」の声が未対応。<b>今週中に</b>：深刻度「中」の声、または期限切れ・期限間近・要フォローの目標がある。<b>様子を見る</b>：深刻度「低」の声だけ。同じ段階では、件数が多く、長く待たせているものが上です。</p>
+          <p><b>レベル</b>：目標の達成率で決まります。1は0%、2は40%未満、3は70%未満、4は100%未満、5はすべて達成です。</p>
+        </div>
+      </details>
     </>
   );
 }

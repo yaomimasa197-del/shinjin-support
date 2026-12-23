@@ -96,14 +96,6 @@ export function Quote({ text }: { text: string }) {
   return <blockquote className="whitespace-pre-wrap break-words rounded-lg bg-voice px-4 py-3 text-lg">{text}</blockquote>;
 }
 
-export function Meter({ value, label }: { value: number; label: string }) {
-  return (
-    <div role="img" aria-label={`${label} ${value}%`} className="h-2.5 overflow-hidden rounded-full bg-line">
-      <div className="h-full rounded-full bg-chart" style={{ width: `${value}%` }} />
-    </div>
-  );
-}
-
 export function Bars({ rows, empty }: { rows: { key: string; label: string; count: number; open: number }[]; empty: string }) {
   if (!rows.length) return <p className="text-sub">{empty}</p>;
   const max = Math.max(...rows.map((r) => r.count));

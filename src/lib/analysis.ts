@@ -96,6 +96,9 @@ function tally(items: Friction[], keys: (f: Friction) => { key: string; label: s
 export const guideName = (data: AppData, id: string | null) =>
   data.guides.find((g) => g.id === id)?.title ?? "業務の指定なし";
 
+export const voiceName = (data: AppData, f: Friction) =>
+  data.trainees.find((t) => t.id === f.traineeId)?.name ?? f.speaker ?? "匿名";
+
 export const countByGuide = (data: AppData, items: Friction[]) =>
   tally(items, (f) => [{ key: f.guideId ?? "", label: guideName(data, f.guideId) }]);
 
@@ -121,53 +124,109 @@ export const getProgress = (data: AppData, traineeId: string, goalId: string): P
 
 export const dueDate = (t: Trainee, g: Goal) => addDays(t.startDate, g.dueDays);
 
-export interface Alert {
-  id: string;
-  level: "急ぎ" | "注意";
-  who: string;
-  title: string;
-  reason: string;
-  next: string;
+export type Tier = "今日中に" | "今週中に" | "様子を見る";
+const TIERS: Tier[] = ["今日中に", "今週中に", "様子を見る"];
+
+/** ある新人の、業務ごとにまとめた未解決のつまずき */
+export interface Issue {
+  key: string;
+  work: string;
+  problem: string;
+  tier: Tier;
+  score: number;
+  reasons: string[];
+  action: string;
   href: string;
-  order: number;
+  button: string;
+  voices: Friction[];
 }
 
-export function buildAlerts(data: AppData, now: string): Alert[] {
-  const out: Alert[] = [];
-  for (const t of data.trainees)
+const WEIGHT = { 高: 5, 中: 3, 低: 1 };
+
+/**
+ * 優先順位の決め方
+ *   今日中に … 深刻度「高」の声が未対応
+ *   今週中に … 深刻度「中」の声、期限を過ぎた・期限が近い・要フォローの目標がある
+ *   様子を見る … 深刻度「低」の声だけ
+ * 同じ段階の中では、件数・深刻度・待たせている日数の合計が大きい順。
+ * trainee が null のときは、匿名の声だけをまとめる。
+ */
+export function buildIssues(data: AppData, trainee: Trainee | null, now: string): Issue[] {
+  const groups = new Map<string, { guideId: string | null; work: string; voices: Friction[]; late: number; follow: number; soon: number }>();
+  const group = (key: string, guideId: string | null, work: string) => {
+    const g = groups.get(key) ?? { guideId, work, voices: [], late: 0, follow: 0, soon: 0 };
+    groups.set(key, g);
+    return g;
+  };
+  for (const f of data.frictions)
+    if (f.status === "未対応" && f.traineeId === (trainee?.id ?? null)) group(f.guideId ?? "none", f.guideId, guideName(data, f.guideId)).voices.push(f);
+  if (trainee)
     for (const g of data.goals) {
-      const p = getProgress(data, t.id, g.id);
+      const p = getProgress(data, trainee.id, g.id);
       if (p.status === "達成") continue;
-      const left = daysBetween(now, dueDate(t, g));
-      const guide = data.guides.find((x) => x.id === g.guideId);
-      const soon = left <= 3 && p.percent < 80;
-      if (left >= 0 && p.status !== "要フォロー" && !soon) continue;
-      out.push({
-        id: `${t.id}-${g.id}`,
-        level: left < 0 ? "急ぎ" : "注意",
-        who: t.name,
-        title: g.title,
-        reason: [
-          left < 0 ? `期限を${-left}日過ぎています` : left === 0 ? "今日が期限です" : `期限まであと${left}日`,
-          p.status === "要フォロー" ? "要フォロー" : "",
-          `達成度${p.percent}%`,
-        ].filter(Boolean).join("・"),
-        next: p.memo || (guide ? `「${guide.title}」の手順を一緒にもう一度やってみる` : "どこで手が止まるかを本人に聞く"),
-        href: `/goals?trainee=${t.id}`,
-        order: left < 0 ? left - 100 : left,
-      });
+      const left = daysBetween(now, dueDate(trainee, g));
+      const late = left < 0;
+      const follow = p.status === "要フォロー";
+      const soon = !late && left <= 3 && p.percent < 80;
+      if (!late && !follow && !soon) continue;
+      const x = group(g.guideId ?? `goal-${g.id}`, g.guideId, g.guideId ? guideName(data, g.guideId) : g.title);
+      x.late += Number(late);
+      x.follow += Number(follow);
+      x.soon += Number(soon);
     }
-  for (const f of data.frictions) {
-    if (f.status !== "未対応" || f.severity !== "高") continue;
-    const waited = Math.max(0, daysBetween(f.date, now));
-    out.push({
-      id: f.id, level: "急ぎ", who: "匿名の声",
-      title: `「${guideName(data, f.guideId)}」でのつまずき`,
-      reason: `深刻度 高・${waited === 0 ? "今日の声" : `${waited}日前から未対応`}`,
-      next: makeDraft(f).tip.split("\n")[0],
-      href: `/frictions?open=${f.id}`,
-      order: -100 - waited,
-    });
-  }
-  return out.sort((a, b) => a.order - b.order);
+
+  return [...groups].map(([key, g]) => {
+    const waited = (f: Friction) => Math.max(0, daysBetween(f.date, now));
+    const voices = g.voices.sort((a, b) => WEIGHT[b.severity] - WEIGHT[a.severity] || a.date.localeCompare(b.date));
+    const high = voices.filter((f) => f.severity === "高").length;
+    const top = voices[0];
+    const oldest = Math.max(0, ...voices.map(waited));
+    const tier: Tier = high ? "今日中に" : g.late || g.follow || g.soon || top?.severity === "中" ? "今週中に" : "様子を見る";
+    const score = voices.reduce((n, f) => n + WEIGHT[f.severity] + Math.min(3, Math.floor(waited(f) / 3)), 0) + g.late * 4 + g.follow * 2 + g.soon * 2;
+    return {
+      key, work: g.work, tier, voices, score,
+      problem: top ? themesOf(top.quote)[0]?.label ?? "困りごとが出ています"
+        : g.late ? "予定より遅れています" : g.follow ? "フォローが必要です" : "期限までに仕上げが必要です",
+      reasons: [
+        voices.length ? `未対応の声 ${voices.length}件${high ? `（うち深刻度 高 ${high}件）` : ""}` : "",
+        oldest >= 3 ? `最長 ${oldest}日 待たせています` : "",
+        g.late ? "目標の期限を過ぎています" : "",
+        g.follow ? "要フォロー" : "",
+        g.soon ? "目標の期限まで3日以内" : "",
+      ].filter(Boolean),
+      action: top ? makeDraft(top).tip.split("\n")[0] : "手順書を開き、つまずきやすい手順を一緒にもう一度やってみる。",
+      href: top ? `/frictions?who=${trainee?.id ?? "none"}&guide=${g.guideId ?? "none"}&status=未対応` : g.guideId ? `/guides?id=${g.guideId}` : "/goals",
+      button: top ? "声を読んで対応する" : g.guideId ? "手順書を見る" : "目標を見る",
+    };
+  }).sort((a, b) => TIERS.indexOf(a.tier) - TIERS.indexOf(b.tier) || b.score - a.score);
 }
+
+export const LEVELS = ["はじめたばかり", "教わりながらできる", "一部を1人でできる", "ほとんど1人でできる", "独り立ち"];
+
+/** 達成した目標の割合から、今のレベル（1〜5）と次の一歩を決める */
+export function traineeStatus(data: AppData, t: Trainee, now: string) {
+  const items = data.goals
+    .map((goal) => ({ goal, p: getProgress(data, t.id, goal.id), left: daysBetween(now, dueDate(t, goal)) }))
+    .sort((a, b) => a.left - b.left);
+  const done = items.filter((x) => x.p.status === "達成");
+  const rate = items.length ? done.length / items.length : 0;
+  const level = rate === 1 ? 5 : rate >= 0.7 ? 4 : rate >= 0.4 ? 3 : rate > 0 ? 2 : 1;
+  const next = items.find((x) => x.p.status !== "達成");
+  const late = items.filter((x) => x.p.status !== "達成" && x.left < 0).length;
+
+  let action = items.length ? "すべて達成しました。次の目標を決める" : "最初の目標を決める";
+  if (next) {
+    const { p, goal } = next;
+    const guide = data.guides.find((g) => g.id === goal.guideId);
+    const what = guide ? `「${guide.title}」` : "この作業";
+    action = p.status === "要フォロー" ? "どこで手が止まるかを聞き、その場面だけを一緒にやり直す"
+      : p.percent === 0 ? `${what}を、手順書を見せながら1回やって見せる`
+      : p.percent < 50 ? `隣について、${what}を一緒にやる`
+      : p.percent < 80 ? "1人でやってもらい、最後に一緒に確認する"
+      : `仕上げの確認をする${goal.description ? `（基準：${goal.description}）` : ""}`;
+  }
+  return { items, done, rate, level, label: LEVELS[level - 1], next, late, action };
+}
+
+export const dueText = (left: number) =>
+  left < 0 ? `期限を${-left}日過ぎています` : left === 0 ? "今日が期限です" : `期限まであと${left}日`;

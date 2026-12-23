@@ -51,9 +51,12 @@ export interface Advice {
   text: string;
 }
 
-/** 声は匿名で扱う。誰の言葉かは保存しない */
 export interface Friction {
   id: string;
+  /** 誰の声か。匿名のときは null */
+  traineeId: string | null;
+  /** 新人の一覧にいない人（削除した人など）の名前 */
+  speaker?: string;
   guideId: string | null;
   date: string;
   /** 新人の言葉（原文）。登録後は変更しない */

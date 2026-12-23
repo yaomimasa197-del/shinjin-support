@@ -3,7 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { Button, cardCls, ConfirmButton, Field, inputCls, Modal, PageHead, Select, Tag } from "@/components/ui";
-import { dueDate, getProgress, guideName } from "@/lib/analysis";
+import { dueDate, getProgress, guideName, traineeStatus } from "@/lib/analysis";
 import { useStore } from "@/lib/store";
 import { Goal, GOAL_STATUSES, GoalStatus, Period, PERIODS, Progress, Trainee } from "@/lib/types";
 import { jpDate, newId, today } from "@/lib/util";
@@ -43,10 +43,11 @@ function Goals() {
 
       {people.map((t) => {
         const rows = goals.map((g) => ({ g, p: getProgress(data, t.id, g.id) })).filter((x) => !status || x.p.status === status);
+        const lv = traineeStatus(data, t, now);
         return (
           <section key={t.id} className={`${cardCls} mb-6`}>
             <div className="mb-2 flex flex-wrap items-center gap-3">
-              <h2 className="text-lg font-bold">{t.name}</h2><span className="text-sub">{jpDate(t.startDate)}入社</span>
+              <h2 className="text-lg font-bold">{t.name}</h2><span className="text-sub">{jpDate(t.startDate)}入社・レベル{lv.level}（{lv.label}）</span>
               <Button className="ml-auto" onClick={() => setPerson(t)}>名前・入社日を直す</Button>
             </div>
             {!rows.length && <p className="text-sub">この条件に合う目標はありません。</p>}
@@ -109,7 +110,9 @@ function Goals() {
             <div className="flex flex-wrap gap-2">
               <Button kind="main" type="submit">保存する</Button>
               {data.trainees.some((t) => t.id === person.id) && <ConfirmButton label="この新人を削除" confirm="進み具合の記録ごと削除する" onConfirm={() => {
-                update((d) => ({ ...d, trainees: d.trainees.filter((t) => t.id !== person.id), progress: d.progress.filter((p) => p.traineeId !== person.id) }));
+                update((d) => ({ ...d, trainees: d.trainees.filter((t) => t.id !== person.id), progress: d.progress.filter((p) => p.traineeId !== person.id),
+                  // 声は残し、誰の言葉だったかも名前で残す
+                  frictions: d.frictions.map((f) => (f.traineeId === person.id ? { ...f, traineeId: null, speaker: person.name } : f)) }));
                 setWho(""); setPerson(null);
               }} />}
             </div>
