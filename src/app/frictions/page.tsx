@@ -1,0 +1,133 @@
+"use client";
+
+import { useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
+import { Bars, Button, cardCls, ConfirmButton, Field, inputCls, Modal, PageHead, Quote, Select, Tag } from "@/components/ui";
+import { countByGuide, countByTheme, countWords, guideName, makeDraft } from "@/lib/analysis";
+import { useStore } from "@/lib/store";
+import { Friction, FRICTION_STATUSES, FrictionStatus, SEVERITIES } from "@/lib/types";
+import { jpDate, newId, today } from "@/lib/util";
+
+function DraftModal({ f, onClose }: { f: Friction; onClose: () => void }) {
+  const { data, update, setNotice } = useStore();
+  const [d, setD] = useState(() => makeDraft(f));
+  const [guideId, setGuideId] = useState(f.guideId ?? "");
+  const finish = (msg: string) => { setNotice(msg); onClose(); };
+  const mark = (status: FrictionStatus) => (x: Friction) =>
+    x.id === f.id ? { ...x, status, memo: [x.memo, d.memo].filter((s) => s.trim()).join("\n") } : x;
+  const nothing = !d.step.trim() && !d.tip.trim() && !d.answer.trim();
+  return (
+    <Modal title="声をもとにした下書き" onClose={onClose}>
+      <div className="space-y-4">
+        <Quote text={f.quote} />
+        <p className="text-sub">見つかった傾向：{d.themes.map((t) => t.label).join("、") || "当てはまるものなし"}。（　　　）を埋めてから反映してください。不要な欄は空にできます。</p>
+        <Field label="反映先の手順書"><Select value={guideId} onChange={setGuideId} options={[{ value: "", label: "選んでください" }, ...data.guides.map((g) => ({ value: g.id, label: g.title }))]} /></Field>
+        <Field label="手順に追記する文"><textarea rows={3} className={inputCls} value={d.step} onChange={(e) => setD({ ...d, step: e.target.value })} /></Field>
+        <Field label="指導のポイントに追記する文"><textarea rows={3} className={inputCls} value={d.tip} onChange={(e) => setD({ ...d, tip: e.target.value })} /></Field>
+        <Field label="よくある質問の答え" hint="質問には原文がそのまま入ります"><textarea rows={2} className={inputCls} value={d.answer} onChange={(e) => setD({ ...d, answer: e.target.value })} /></Field>
+        <Field label="指導メモ" hint="この声の記録に残ります"><textarea rows={4} className={inputCls} value={d.memo} onChange={(e) => setD({ ...d, memo: e.target.value })} /></Field>
+        <div className="flex flex-wrap gap-2">
+          <Button kind="main" disabled={!guideId || nothing} onClick={() => {
+            update((s) => ({
+              ...s, frictions: s.frictions.map(mark("手順書更新済み")),
+              guides: s.guides.map((g) => g.id !== guideId ? g : {
+                ...g, updatedAt: today(),
+                steps: d.step.trim() ? [...g.steps, d.step] : g.steps,
+                tips: [g.tips, d.tip].filter((x) => x.trim()).join("\n"),
+                faqs: d.answer.trim() ? [...g.faqs, { q: f.quote, a: d.answer }] : g.faqs,
+              }),
+            }));
+            finish("手順書に追記しました");
+          }}>手順書に追記する</Button>
+          <Button disabled={!d.memo.trim()} onClick={() => { update((s) => ({ ...s, frictions: s.frictions.map(mark("指導反映済み")) })); finish("指導メモを保存しました"); }}>指導メモだけ保存する</Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function Frictions() {
+  const { data, update, setNotice } = useStore();
+  const opened = useSearchParams().get("open");
+  const [guide, setGuide] = useState("");
+  const [status, setStatus] = useState<FrictionStatus | "">("");
+  const [word, setWord] = useState("");
+  const [adding, setAdding] = useState<Friction | null>(null);
+  const [draft, setDraft] = useState<Friction | null>(null);
+  const patch = (id: string, p: Partial<Friction>) => update((d) => ({ ...d, frictions: d.frictions.map((f) => (f.id === id ? { ...f, ...p } : f)) }));
+
+  const list = data.frictions
+    .filter((f) => (!guide || f.guideId === guide) && (!status || f.status === status) && (!word || f.quote.includes(word)))
+    .sort((a, b) => Number(b.id === opened) - Number(a.id === opened) || b.date.localeCompare(a.date));
+  const guideOpts = data.guides.map((g) => ({ value: g.id, label: g.title }));
+
+  return (
+    <>
+      <PageHead title="つまずきの声" lead="新人の言葉を、言いかえずにそのまま残します。">
+        <Button kind="main" onClick={() => setAdding({ id: newId(), speaker: "", guideId: null, date: today(), quote: "", severity: "中", status: "未対応", memo: "" })}>声を記録する</Button>
+      </PageHead>
+
+      <div className="mb-4 grid gap-3 sm:grid-cols-3">
+        <Field label="業務"><Select value={guide} onChange={setGuide} options={[{ value: "", label: "すべて" }, ...guideOpts]} /></Field>
+        <Field label="対応"><Select value={status} onChange={setStatus} options={[{ value: "", label: "すべて" }, ...FRICTION_STATUSES]} /></Field>
+        <Field label="言葉で探す"><input type="search" className={inputCls} value={word} onChange={(e) => setWord(e.target.value)} /></Field>
+      </div>
+
+      <div className="grid items-start gap-6 lg:grid-cols-[3fr_2fr]">
+        <section className="min-w-0 space-y-4">
+          <h2 className="text-lg font-bold">原文の一覧（{list.length}件）</h2>
+          {!list.length && <p className="text-sub">この条件に合う声はありません。</p>}
+          {list.map((f) => (
+            <article key={f.id} className={`${cardCls} ${f.id === opened ? "!border-main ring-2 ring-main" : ""}`}>
+              <Quote text={f.quote} />
+              <p className="mt-3 text-sub"><b className="text-ink">{f.speaker}</b>・{jpDate(f.date)}・{guideName(data, f.guideId)} <Tag value={f.severity} prefix="深刻度 " /></p>
+              {f.memo && <p className="mt-2 whitespace-pre-wrap">メモ：{f.memo}</p>}
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <Button kind="main" onClick={() => setDraft(f)}>追記案と指導メモを作る</Button>
+                <span className="w-44"><Select label="対応の状況" value={f.status} options={FRICTION_STATUSES} onChange={(s) => patch(f.id, { status: s })} /></span>
+                <ConfirmButton label="削除" confirm="本当に削除する" onConfirm={() => update((d) => ({ ...d, frictions: d.frictions.filter((x) => x.id !== f.id) }))} />
+              </div>
+            </article>
+          ))}
+        </section>
+        <aside className="space-y-6">
+          <section className={cardCls}><h2 className="mb-3 text-lg font-bold">つまずきやすいポイント</h2><Bars rows={countByTheme(list)} empty="まだ傾向は見つかっていません。" />
+            <p className="mt-3 text-sm text-sub">原文に含まれる言葉から自動で分類した目安です。1つの声が複数に入ることがあります。</p></section>
+          <section className={cardCls}><h2 className="mb-3 text-lg font-bold">業務ごとの件数</h2><Bars rows={countByGuide(data, list)} empty="声がありません。" /></section>
+          <section className={cardCls}><h2 className="mb-3 text-lg font-bold">くり返し出てくる言葉</h2>
+            <div className="flex flex-wrap gap-2">{countWords(list).slice(0, 12).map((w) => <Button key={w.key} onClick={() => setWord(w.key)}>{w.label} {w.count}件</Button>)}</div>
+            {!countWords(list).length && <p className="text-sub">2件以上に出てくる言葉はまだありません。</p>}</section>
+        </aside>
+      </div>
+
+      {draft && <DraftModal key={draft.id} f={draft} onClose={() => setDraft(null)} />}
+      {adding && (
+        <Modal title="声を記録する" onClose={() => setAdding(null)}>
+          <form className="space-y-4" onSubmit={(e) => {
+            e.preventDefault();
+            if (!adding.quote.trim()) return;
+            update((d) => ({ ...d, frictions: [...d.frictions, adding] })); setAdding(null); setNotice("声を原文のまま記録しました");
+          }}>
+            <Field label="新人の言葉（原文）" hint="登録後は書き換えられません"><textarea required rows={5} className={`${inputCls} !bg-voice text-lg`} value={adding.quote} onChange={(e) => setAdding({ ...adding, quote: e.target.value })} /></Field>
+            <Field label="新人の名前" hint="匿名の呼び名でもかまいません"><input required pattern=".*\S.*" list="speakers" className={inputCls} value={adding.speaker} onChange={(e) => setAdding({ ...adding, speaker: e.target.value })} /></Field>
+            <datalist id="speakers">{data.trainees.map((t) => <option key={t.id} value={t.name} />)}</datalist>
+            <Field label="関連する業務"><Select value={adding.guideId ?? ""} options={[{ value: "", label: "指定なし" }, ...guideOpts]} onChange={(v) => setAdding({ ...adding, guideId: v || null })} /></Field>
+            <Field label="発生日"><input type="date" required className={inputCls} value={adding.date} onChange={(e) => setAdding({ ...adding, date: e.target.value })} /></Field>
+            <Field label="深刻度"><Select value={adding.severity} options={SEVERITIES} onChange={(s) => setAdding({ ...adding, severity: s })} /></Field>
+            <Field label="対応の状況"><Select value={adding.status} options={FRICTION_STATUSES} onChange={(s) => setAdding({ ...adding, status: s })} /></Field>
+            <Button kind="main" type="submit">この声を記録する</Button>
+          </form>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+/** 別の画面からのリンクで開き直したとき、選択や絞り込みを作り直す */
+function Keyed() {
+  return <Frictions key={useSearchParams().toString()} />;
+}
+
+export default function Page() {
+  return <Suspense><Keyed /></Suspense>;
+}
