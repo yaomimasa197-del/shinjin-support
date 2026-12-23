@@ -1,4 +1,4 @@
-:HL["/shinjin-support/_next/static/chunks/284qjc3o8cv-u.css","style"]
+:HL["/shinjin-support/_next/static/chunks/28nndpx-3vs6l.css","style"]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"goals","h":96,"c":"$Q2"}]]
-0:{"b":"znWNNlNXy461dFePb9o09","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"UZicazOM850SMgBEYHoSE","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
