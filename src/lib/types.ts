@@ -11,7 +11,7 @@ export type GoalStatus = (typeof GOAL_STATUSES)[number];
 export const SEVERITIES = ["低", "中", "高"] as const;
 export type Severity = (typeof SEVERITIES)[number];
 
-export const FRICTION_STATUSES = ["未対応", "指導反映済み", "手順書更新済み"] as const;
+export const FRICTION_STATUSES = ["未対応", "指導反映済み", "手順書更新済み", "解決した"] as const;
 export type FrictionStatus = (typeof FRICTION_STATUSES)[number];
 
 export interface Trainee {
@@ -70,6 +70,8 @@ export interface Friction {
   point?: string;
   severity: Severity;
   status: FrictionStatus;
+  /** 解決した日。「解決した」のときだけ入る */
+  solvedAt?: string;
   /** 指導者だけの覚え書き */
   memo: string;
   /** 声への返事・助言 */

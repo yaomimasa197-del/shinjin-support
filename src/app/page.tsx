@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { Avatar, SKILL_SHORT, SkillIcon } from "@/components/icons";
+import { Boxes, Character, characterColor, Mascot, Medal, Mood, Plant, SkillArt } from "@/components/art";
+import { SKILL_SHORT } from "@/components/icons";
 import { cardCls, Quote, Tag } from "@/components/ui";
-import { buildIssues, commonIssues, dueText, Issue, LEVELS, skillScores, Tier, traineeStatus, workload } from "@/lib/analysis";
+import { achievements, buildIssues, commonIssues, dueText, Issue, LEVELS, skillScores, Tier, traineeStatus, workload } from "@/lib/analysis";
+import { themesOf } from "@/lib/points";
 import { useStore } from "@/lib/store";
 import { Trainee } from "@/lib/types";
 import { addDays, daysBetween, jpDate, today } from "@/lib/util";
@@ -13,12 +15,13 @@ const TIER_CLS: Record<Tier, string> = {
   今週中に: "bg-[#ffe3b8] text-[#6b3f00]",
   様子を見る: "bg-page text-sub",
 };
-const linkBtn = "inline-block whitespace-nowrap rounded-lg border px-4 py-2 font-bold";
+const linkBtn = "inline-block whitespace-nowrap rounded-full border-2 px-4 py-2 font-bold";
 
-const Pill = ({ tier }: { tier: Tier }) => <span className={`whitespace-nowrap rounded-md px-2 py-0.5 text-sm font-bold ${TIER_CLS[tier]}`}>{tier}</span>;
+const Pill = ({ tier }: { tier: Tier }) => <span className={`whitespace-nowrap rounded-full px-3 py-0.5 text-sm font-bold ${TIER_CLS[tier]}`}>{tier}</span>;
 
 function CommonIssues() {
   const { data } = useStore();
+  const indexOf = (name: string) => data.trainees.findIndex((t) => t.name === name);
   const list = commonIssues(data).slice(0, 6);
   if (!list.length) return null;
   return (
@@ -31,10 +34,12 @@ function CommonIssues() {
         {list.map((x) => (
           <li key={x.theme.id}>
             <Link href={`/frictions?theme=${encodeURIComponent(x.theme.id)}`} title={x.theme.tip} className={`${cardCls} flex h-full items-center gap-4 hover:border-main`}>
-              <span className="whitespace-nowrap text-4xl font-bold">{x.voices.length}<span className="text-base">件</span></span>
+              <span className="relative"><SkillArt skill={x.theme.skill} />
+                <span className="absolute -left-3 -top-2 rounded-full bg-bad px-2 text-sm font-bold text-white">{x.voices.length}件</span>
+              </span>
               <span className="min-w-0">
-                <span className="flex items-center gap-2 font-bold"><SkillIcon skill={x.theme.skill} className="size-5 text-main" />{x.theme.short}</span>
-                <span className="mt-1 flex -space-x-1">{x.people.map((n) => <Avatar key={n} name={n} small />)}</span>
+                <span className="block font-bold leading-snug">{x.theme.short}</span>
+                <span className="mt-1 flex flex-wrap gap-x-2">{x.people.map((n) => <span key={n} className="flex items-center gap-1 text-sm">{indexOf(n) >= 0 && <Character index={indexOf(n)} className="size-6" />}{n}</span>)}</span>
                 <span className="mt-1 block text-sm text-main">→ {x.theme.todo}</span>
               </span>
             </Link>
@@ -57,9 +62,14 @@ function Voices({ issue }: { issue: Issue }) {
 
 function MainIssue({ issue }: { issue: Issue }) {
   return (
-    <div className="rounded-lg bg-main-soft p-4">
-      <p className="flex items-center gap-2 text-main"><SkillIcon skill={issue.skill} /><span className="font-bold">{issue.work}</span></p>
-      <p className="mt-1 text-xl font-bold">{issue.short}</p>
+    <div className="rounded-2xl bg-main-soft p-4">
+      <div className="flex items-center gap-3">
+        <SkillArt skill={issue.skill} />
+        <div className="min-w-0">
+          <p className="text-sm font-bold text-main">{issue.work}</p>
+          <p className="text-xl font-bold leading-snug">{issue.short}</p>
+        </div>
+      </div>
       <p className="mt-2 font-bold"><span aria-hidden>→ </span><span className="sr-only">次に指導すること：</span>{issue.todo}</p>
       <Link href={issue.href} className={`${linkBtn} mt-3 border-main bg-main text-white hover:opacity-90`}>対応する</Link>
     </div>
@@ -78,15 +88,56 @@ function IssueDetail({ issue }: { issue: Issue }) {
   );
 }
 
+/** 急ぎの課題があると困った顔、なければ笑顔になる */
+const moodOf = (issues: Issue[]): Mood => (!issues.length || issues[0].tier === "様子を見る" ? "happy" : issues[0].tier === "今日中に" ? "worried" : "normal");
+
+function Hello({ names, solved }: { names: string[]; solved: number }) {
+  return (
+    <div className="mb-7 flex items-center gap-4">
+      <Mascot className="size-20 md:size-24" />
+      <p className="relative rounded-3xl border-2 border-line bg-white px-5 py-4 text-lg font-bold md:text-xl">
+        <span aria-hidden className="absolute -left-[9px] top-1/2 size-4 -translate-y-1/2 rotate-45 border-b-2 border-l-2 border-line bg-white" />
+        {names.length ? <>今日は <span className="text-bad">{names.join("・")}</span> に声をかけよう！</> : "急ぎの困りごとはなし。いい調子です！"}
+        {solved > 0 && <span className="mt-1 flex items-center gap-1.5 text-base"><Medal className="size-7" />この7日で{solved}件のつまずきを解決！</span>}
+      </p>
+    </div>
+  );
+}
+
+/** できるようになったこと。新しい3件を見せ、残りは一覧へ */
+function Wins({ t, done, total }: { t: Trainee; done: number; total: number }) {
+  const { data } = useStore();
+  const { solved, checking } = achievements(data, t);
+  const list = (status: string) => `/frictions?who=${t.id}&status=${encodeURIComponent(status)}`;
+  return (
+    <section aria-label={`${t.name}のできるようになったこと`} className="mb-4 rounded-2xl bg-[#fff6cf] p-4">
+      <h4 className="flex items-center gap-2 font-bold"><Medal className="size-9" />できるようになったこと<span className="ml-auto text-2xl">{solved.length}<span className="text-sm">件</span></span></h4>
+      {solved.length > 0 ? (
+        <ul className="mt-2 space-y-1">
+          {solved.slice(0, 3).map((f) => (
+            <li key={f.id}><Link href={`/frictions?who=${t.id}&open=${f.id}`} title={f.quote} className="flex items-baseline gap-2 hover:underline"><span aria-hidden className="font-bold text-ok">✓</span><span className="min-w-0 flex-1">{themesOf(f)[0].short}</span><span className="text-sm text-sub">{jpDate(f.solvedAt ?? f.date)}</span></Link></li>
+          ))}
+        </ul>
+      ) : <p className="mt-2 text-sm text-sub">解決した声に「解決した！」を押すと、ここに並びます。</p>}
+      <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+        <span>達成した目標 <b>{done}/{total}</b></span>
+        {solved.length > 3 && <Link href={list("解決した")} className="font-bold text-main underline underline-offset-4">すべて見る</Link>}
+        {checking.length > 0 && <Link href={`/frictions?who=${t.id}&open=${checking[0].id}`} className="font-bold text-main underline underline-offset-4">解決したか確認する {checking.length}件</Link>}
+      </p>
+    </section>
+  );
+}
+
 function Person({ t, issues, now }: { t: Trainee; issues: Issue[]; now: string }) {
   const { data } = useStore();
   const s = traineeStatus(data, t, now);
   const w = workload(data, t, now);
   const others = [...new Set(issues.flatMap((x) => x.points))].filter((x) => x !== issues[0].short);
+  const index = data.trainees.findIndex((x) => x.id === t.id);
   return (
-    <section aria-label={t.name} className={cardCls}>
-      <div className="flex items-center gap-3">
-        <Avatar name={t.name} />
+    <section aria-label={t.name} className={`${cardCls} overflow-hidden`}>
+      <div className="-mx-5 -mt-5 flex items-center gap-3 px-5 py-4" style={{ background: `color-mix(in srgb, ${characterColor(index)} 45%, white)` }}>
+        <Character index={index} mood={moodOf(issues)} name={t.name} className="size-20" />
         <div className="min-w-0 flex-1">
           <h3 className="truncate text-xl font-bold">{t.name}</h3>
           <p className="text-sm text-sub">入社{daysBetween(t.startDate, now) + 1}日目</p>
@@ -94,14 +145,20 @@ function Person({ t, issues, now }: { t: Trainee; issues: Issue[]; now: string }
         {issues[0] && <Pill tier={issues[0].tier} />}
       </div>
 
-      <div className="mt-4 flex items-baseline justify-between gap-2"><b>レベル{s.level}</b><span className="text-sm text-sub">{s.label}</span></div>
-      <div role="img" aria-label={`5段階中${s.level}`} className="mt-1 flex gap-1">
-        {LEVELS.map((l, i) => <span key={l} title={`レベル${i + 1} ${l}`} className={`h-3 flex-1 rounded-sm ${i < s.level ? "bg-chart" : "bg-line"}`} />)}
+      <div className="mt-4 flex items-center gap-3">
+        <Plant level={s.level} />
+        <div className="min-w-0 flex-1">
+          <p><b className="text-lg">レベル{s.level}</b></p>
+          <p className="text-sm text-sub">{s.label}</p>
+          <div role="img" aria-label={`5段階中${s.level}`} className="mt-1 flex gap-1">
+            {LEVELS.map((l, i) => <span key={l} title={`レベル${i + 1} ${l}`} className={`h-3 flex-1 rounded-full ${i < s.level ? "bg-[#2f9e4f]" : "bg-line"}`} />)}
+          </div>
+        </div>
       </div>
 
       <div className="my-4">
         {issues.length ? <MainIssue issue={issues[0]} /> : (
-          <div className="rounded-lg bg-main-soft p-4">
+          <div className="rounded-2xl bg-main-soft p-4">
             <p className="font-bold text-ok">✓ つまずきなし</p>
             <p className="mt-2 font-bold">→ {s.action}</p>
           </div>
@@ -111,22 +168,24 @@ function Person({ t, issues, now }: { t: Trainee; issues: Issue[]; now: string }
       {others.length > 0 && (
         <div className="mb-4">
           <p className="text-sm text-sub">ほかのつまずき</p>
-          <ul className="mt-1 flex flex-wrap gap-1.5">{others.map((x) => <li key={x} className="rounded-md bg-voice px-2 py-0.5 text-sm">{x}</li>)}</ul>
+          <ul className="mt-1 flex flex-wrap gap-1.5">{others.map((x) => <li key={x} className="rounded-full bg-voice px-2.5 py-0.5 text-sm">{x}</li>)}</ul>
         </div>
       )}
+
+      <Wins t={t} done={s.done.length} total={s.items.length} />
 
       <dl className="space-y-2">
         {skillScores(data, t).map((x) => (
           <div key={x.skill} className="grid grid-cols-[6.5rem_1fr_2.75rem] items-center gap-2" title={x.skill}>
-            <dt className="flex items-center gap-2 text-sm"><SkillIcon skill={x.skill} className="size-4 text-sub" />{SKILL_SHORT[x.skill]}</dt>
-            <dd aria-hidden className="h-2 rounded-sm bg-line"><div className="h-full rounded-sm bg-chart" style={{ width: `${x.percent}%` }} /></dd>
+            <dt className="flex items-center gap-2 text-sm"><SkillArt skill={x.skill} className="size-6" />{SKILL_SHORT[x.skill]}</dt>
+            <dd aria-hidden className="h-3 rounded-full bg-line"><div className="h-full rounded-full bg-chart" style={{ width: `${x.percent}%` }} /></dd>
             <dd className="text-right text-sm tabular-nums">{x.percent}%</dd>
           </div>
         ))}
       </dl>
 
-      <p className="mt-4 flex items-baseline justify-between border-t border-line pt-3">
-        <span className="text-sm text-sub">仕事量</span>
+      <p className="mt-4 flex items-center justify-between border-t-2 border-line pt-3">
+        <span className="flex items-center gap-2 text-sm text-sub">{w.clients.length > 0 && <Boxes count={w.label === "多い" ? 3 : w.label === "ふつう" ? 2 : 1} />}仕事量</span>
         {w.clients.length ? <b>{w.label}<span className="ml-1 text-sm font-normal text-sub">月{w.total}件</span></b> : <Link href="/clients" className="font-bold text-main underline underline-offset-4">客先を登録</Link>}
       </p>
       {w.pace !== null && (
@@ -164,9 +223,11 @@ export default function Dashboard() {
   const anonymous = buildIssues(data, null, now);
   const status = data.trainees.map((t) => traineeStatus(data, t, now));
   const total = (f: (p: (typeof status)[number]) => number) => status.reduce((n, p) => n + f(p), 0);
+  const solvedThisWeek = data.frictions.filter((f) => f.status === "解決した" && f.solvedAt && f.solvedAt >= addDays(now, -6) && f.solvedAt <= now).length;
   const kpis = [
     ["達成した目標", `${total((p) => p.done.length)} / ${total((p) => p.items.length)}`],
     ["期限を過ぎた目標", `${total((p) => p.late)}件`],
+    ["解決したつまずき", `${data.frictions.filter((f) => f.status === "解決した").length}件`],
     ["未対応の声", `${data.frictions.filter((f) => f.status === "未対応").length}件`],
     ["直近7日の声", `${data.frictions.filter((f) => f.date >= addDays(now, -6) && f.date <= now).length}件`],
   ];
@@ -174,6 +235,7 @@ export default function Dashboard() {
   return (
     <>
       <h1 className="sr-only">全体の状況</h1>
+      {people.length > 0 && <Hello names={people.filter((x) => x.issues[0]?.tier === "今日中に").map((x) => x.t.name)} solved={solvedThisWeek} />}
       <CommonIssues />
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-xl font-bold">一人ひとりの今と次の一手</h2>
@@ -193,7 +255,7 @@ export default function Dashboard() {
 
       <details className="mt-6">
         <summary className="font-bold text-main">全体の数字と、順番・レベルの決め方</summary>
-        <dl className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <dl className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-5">
           {kpis.map(([k, v]) => <div key={k} className={cardCls}><dt className="text-sub">{k}</dt><dd className="text-2xl font-bold">{v}</dd></div>)}
         </dl>
         <div className={`${cardCls} mt-3 space-y-2`}>

@@ -145,9 +145,9 @@ export function createSampleData(): AppData {
     ({ traineeId, goalId, status, percent, memo });
 
   const f = (n: number, traineeId: string | null, guideId: string, days: number, severity: Friction["severity"],
-    status: Friction["status"], quote: string, advice = ""): Friction => {
+    status: Friction["status"], quote: string, advice = "", solvedDays?: number): Friction => {
     const advices: Advice[] = advice ? [{ id: `s-a${n}`, date: ago(days - 1), text: advice }] : [];
-    return { id: `s-f${n}`, traineeId, guideId, date: ago(days), severity, status, quote, memo: "", advices };
+    return { id: `s-f${n}`, traineeId, guideId, date: ago(days), severity, status, quote, memo: "", advices, ...(solvedDays === undefined ? {} : { solvedAt: ago(solvedDays) }) };
   };
 
   return {
@@ -200,6 +200,10 @@ export function createSampleData(): AppData {
       f(17, "t3", "s-order", 2, "中", "未対応", "商品コードの最後の1文字が違うだけで別の商品って知らなくて、間違えて入力しました。"),
       f(18, "t2", "s-delivery", 4, "中", "未対応", "仕入先から納期の返事をもらってたのに、お客様に伝えるのを忘れてました。"),
       f(19, "t3", "s-mail", 1, "低", "未対応", "聞きたいことがあったんですけど、みなさん忙しそうで、夕方まで聞けませんでした。"),
+      f(20, "t1", "s-phone", 22, "中", "解決した", "電話に出るのが怖くて、鳴っても誰かが取るのを待ってしまいます。", "最初の一言を紙に書いて、電話の横に貼っておきましょう。困ったら保留にして代わって大丈夫です。", 12),
+      f(21, "t1", "s-mail", 15, "中", "解決した", "見積の添付を忘れたまま、お客様にメールを送ってしまいました。", "送る前に、宛先・CC・添付・日付・数量の順に声に出して確かめてください。", 3),
+      f(22, "t2", "s-phone", 10, "中", "解決した", "保留にしたつもりが、電話を切ってしまいました。", "保留と転送を3回練習しましょう。保留を押してから、受話器を置きます。", 5),
+      f(23, "t3", "s-order", 4, "低", "解決した", "数字を全角で入れたら、エラーになって進めませんでした。", "数字と英字は半角です。見本の紙をモニターの横に貼っておきます。", 1),
       f(13, "t2", "s-phone", 7, "低", "指導反映済み", "電話で社名を早口で言われると、一回で聞き取れないです。", "一回で聞き取れなくて大丈夫です。「念のため、御社名をもう一度お願いいたします」と聞き返しましょう。よくかかってくる10社の一覧を電話の横に貼っておきます。"),
     ],
   };

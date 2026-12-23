@@ -2,6 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
+import { Medal } from "@/components/art";
 import { Bars, Button, cardCls, ConfirmButton, Field, inputCls, Modal, PageHead, Quote, Select, Tag } from "@/components/ui";
 import { countByGuide, countBySkill, countByTheme, countWords, guideName, makeDraft, voiceName } from "@/lib/analysis";
 import { POINT_NAMES, themesOf } from "@/lib/points";
@@ -9,13 +10,17 @@ import { useStore } from "@/lib/store";
 import { Advice, Friction, FRICTION_STATUSES, FrictionStatus, SEVERITIES } from "@/lib/types";
 import { jpDate, newId, today } from "@/lib/util";
 
+/** 対応の状況を変える。解決した日もそろえる */
+const withStatus = (f: Friction, status: FrictionStatus): Friction =>
+  ({ ...f, status, solvedAt: status === "解決した" ? f.solvedAt ?? today() : undefined });
+
 function DraftModal({ f, onClose }: { f: Friction; onClose: () => void }) {
   const { data, update, setNotice } = useStore();
   const [d, setD] = useState(() => makeDraft(f));
   const [guideId, setGuideId] = useState(f.guideId ?? "");
   const finish = (msg: string) => { setNotice(msg); onClose(); };
   const mark = (status: FrictionStatus) => (x: Friction) =>
-    x.id === f.id ? { ...x, status, memo: [x.memo, d.memo].filter((s) => s.trim()).join("\n") } : x;
+    x.id === f.id ? { ...x, status: x.status === "解決した" ? x.status : status, memo: [x.memo, d.memo].filter((s) => s.trim()).join("\n") } : x;
   const nothing = !d.step.trim() && !d.tip.trim() && !d.answer.trim();
   return (
     <Modal title="声をもとにした下書き" onClose={onClose}>
@@ -100,6 +105,8 @@ function Frictions() {
   const [advising, setAdvising] = useState<{ f: Friction; a?: Advice } | null>(null);
   const patch = (id: string, p: Partial<Friction>) => update((d) => ({ ...d, frictions: d.frictions.map((f) => (f.id === id ? { ...f, ...p } : f)) }));
 
+  const setStatusOf = (id: string, s: FrictionStatus) => update((d) => ({ ...d, frictions: d.frictions.map((f) => (f.id === id ? withStatus(f, s) : f)) }));
+
   const list = data.frictions
     .filter((f) => (!who || (f.traineeId ?? "none") === who) && (!guide || (f.guideId ?? "none") === guide) && (!status || f.status === status) && (!word || f.quote.includes(word)) && (!theme || themesOf(f).some((t) => t.id === theme)))
     .sort((a, b) => Number(b.id === opened) - Number(a.id === opened) || b.date.localeCompare(a.date));
@@ -108,7 +115,7 @@ function Frictions() {
 
   return (
     <>
-      <PageHead title="つまずきの声" lead="誰が何でつまずいたかを、本人の言葉のまま残します。">
+      <PageHead art="voices" title="つまずきの声" lead="誰が何でつまずいたかを、本人の言葉のまま残します。">
         <Button kind="main" onClick={() => setAdding({ id: newId(), traineeId: who === "none" ? null : who || "?", guideId: null, date: today(), quote: "", severity: "中", status: "未対応", memo: "", advices: [] })}>声を記録する</Button>
       </PageHead>
 
@@ -128,9 +135,12 @@ function Frictions() {
             <article key={f.id} className={`${cardCls} ${f.id === opened ? "!border-main ring-2 ring-main" : ""}`}>
               <Quote text={f.quote} />
               <p className="mt-3 text-sub"><b className="text-lg text-ink">{voiceName(data, f)}</b>・{jpDate(f.date)}・{guideName(data, f.guideId)} <Tag value={f.severity} prefix="深刻度 " /> <Tag value={f.status} /></p>
-              <ul aria-label="つまずき" className="mt-2 flex flex-wrap gap-1.5">{themesOf(f).map((x) => <li key={x.id} className="rounded-md bg-main-soft px-2 py-0.5 text-sm font-bold text-main">{x.short}</li>)}</ul>
+              <ul aria-label="つまずき" className="mt-2 flex flex-wrap gap-1.5">{themesOf(f).map((x) => <li key={x.id} className="rounded-full bg-main-soft px-2.5 py-0.5 text-sm font-bold text-main">{x.short}</li>)}</ul>
+              {f.status === "解決した" && (
+                <p className="mt-3 flex items-center gap-2 font-bold"><Medal className="size-10" />できるようになりました{f.solvedAt && <span className="text-sm font-medium text-sub">{jpDate(f.solvedAt)}</span>}</p>
+              )}
               {f.advices.length > 0 && (
-                <section aria-label="アドバイス" className="mt-3 rounded-lg bg-main-soft px-4 py-3">
+                <section aria-label="アドバイス" className="mt-3 rounded-2xl bg-main-soft px-4 py-3">
                   <h3 className="font-bold">アドバイス</h3>
                   <ul className="divide-y divide-main/15">
                     {f.advices.map((a) => (
@@ -148,7 +158,12 @@ function Frictions() {
               )}
               {f.memo && <p className="mt-2 whitespace-pre-wrap">指導者メモ：{f.memo}</p>}
               <div className="mt-3 flex flex-wrap items-start gap-2">
-                <Button kind="main" onClick={() => setAdvising({ f })}>アドバイスを書く</Button>
+                {f.status === "解決した"
+                  ? <Button onClick={() => setStatusOf(f.id, f.advices.length ? "指導反映済み" : "未対応")}>解決を取り消す</Button>
+                  : <>
+                    <Button kind={f.status === "未対応" ? "main" : "plain"} onClick={() => setAdvising({ f })}>アドバイスを書く</Button>
+                    <Button kind={f.status === "未対応" ? "plain" : "main"} onClick={() => { setStatusOf(f.id, "解決した"); setNotice(`${voiceName(data, f)}の「${themesOf(f)[0].short}」が解決しました！`); }}>解決した！</Button>
+                  </>}
                 <details className="min-w-0 flex-1">
                   <summary className="px-2 py-2 font-bold text-main">そのほか</summary>
                   <div className="mt-2 flex flex-wrap gap-2">
@@ -156,7 +171,7 @@ function Frictions() {
                       <input list="points" className={inputCls} placeholder={themesOf(f)[0].short} value={f.point ?? ""} onChange={(e) => patch(f.id, { point: e.target.value || undefined })} />
                     </label>
                     <Button onClick={() => setDraft(f)}>追記案と指導メモを作る</Button>
-                    <span className="w-44"><Select label="対応の状況" value={f.status} options={FRICTION_STATUSES} onChange={(s) => patch(f.id, { status: s })} /></span>
+                    <span className="w-44"><Select label="対応の状況" value={f.status} options={FRICTION_STATUSES} onChange={(s) => setStatusOf(f.id, s)} /></span>
                     <span className="w-44"><Select label="誰の声か" value={f.traineeId ?? "none"} options={people.map((o) => (o.value === "none" && f.speaker ? { ...o, label: f.speaker } : o))} onChange={(v) => patch(f.id, v === "none" ? { traineeId: null } : { traineeId: v, speaker: undefined })} /></span>
                     <ConfirmButton label="削除" confirm="本当に削除する" onConfirm={() => update((d) => ({ ...d, frictions: d.frictions.filter((x) => x.id !== f.id) }))} />
                   </div>
@@ -192,7 +207,7 @@ function Frictions() {
             <Field label="関連する業務"><Select value={adding.guideId ?? ""} options={[{ value: "", label: "指定なし" }, ...guideOpts]} onChange={(v) => setAdding({ ...adding, guideId: v || null })} /></Field>
             <Field label="発生日"><input type="date" required className={inputCls} value={adding.date} onChange={(e) => setAdding({ ...adding, date: e.target.value })} /></Field>
             <Field label="深刻度"><Select value={adding.severity} options={SEVERITIES} onChange={(s) => setAdding({ ...adding, severity: s })} /></Field>
-            <Field label="対応の状況"><Select value={adding.status} options={FRICTION_STATUSES} onChange={(s) => setAdding({ ...adding, status: s })} /></Field>
+            <Field label="対応の状況"><Select value={adding.status} options={FRICTION_STATUSES} onChange={(s) => setAdding(withStatus(adding, s))} /></Field>
             <Button kind="main" type="submit" disabled={adding.traineeId === "?"}>この声を記録する</Button>
           </form>
         </Modal>

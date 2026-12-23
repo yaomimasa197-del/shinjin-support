@@ -82,7 +82,7 @@ function Guides() {
 
   return (
     <>
-      <PageHead title="指導手順書" lead="業務ごとの手順と、教え方のコツをまとめます。">
+      <PageHead art="guides" title="指導手順書" lead="業務ごとの手順と、教え方のコツをまとめます。">
         <Button kind="main" onClick={() => setEditing(blank())}>新しい手順書を作る</Button>
       </PageHead>
       {editing && <Editor key={editing.id} initial={editing} onClose={() => setEditing(null)} onSave={(n) => save(n, "手順書を保存しました")} />}
@@ -111,7 +111,7 @@ function Guides() {
             <section><h3 className="mb-2 font-bold">手順</h3>
               <ol className="list-decimal space-y-2 pl-6">{g.steps.map((s, i) => <li key={i} className="whitespace-pre-wrap">{s}</li>)}</ol>
             </section>
-            <section className="rounded-lg bg-main-soft p-4"><h3 className="mb-1 font-bold">指導のポイント</h3><p className="whitespace-pre-wrap">{g.tips || "未記入"}</p></section>
+            <section className="rounded-2xl bg-main-soft p-4"><h3 className="mb-1 font-bold">指導のポイント</h3><p className="whitespace-pre-wrap">{g.tips || "未記入"}</p></section>
             <section><h3 className="mb-2 font-bold">よくある質問</h3>
               {!g.faqs.length && <p className="text-sub">まだありません。</p>}
               <dl className="space-y-3">{g.faqs.map((f, i) => <div key={i}><dt className="whitespace-pre-wrap font-bold">{f.q}</dt><dd className="whitespace-pre-wrap">{f.a}</dd></div>)}</dl>

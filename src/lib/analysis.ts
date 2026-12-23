@@ -58,11 +58,21 @@ export function countWords(items: Friction[]) {
 
 export interface CommonIssue { theme: Theme; voices: Friction[]; people: string[]; works: string[]; open: number }
 
-/** みんなに多いつまずき。同じ種類の声が2件以上あるものを、人数・件数の多い順に並べる */
+/** 解決した声（新しい順）と、教えたあと解決をまだ確かめていない声 */
+export function achievements(data: AppData, t: Trainee) {
+  const mine = data.frictions.filter((f) => f.traineeId === t.id);
+  const day = (f: Friction) => f.solvedAt ?? f.date;
+  return {
+    solved: mine.filter((f) => f.status === "解決した").sort((a, b) => day(b).localeCompare(day(a))),
+    checking: mine.filter((f) => f.status === "指導反映済み" || f.status === "手順書更新済み"),
+  };
+}
+
+/** みんなに多いつまずき。まだ解決していない同じ種類の声が2件以上あるものを、人数・件数の多い順に並べる */
 export function commonIssues(data: AppData): CommonIssue[] {
   const uniq = (a: string[]) => [...new Set(a)];
   const groups = new Map<string, { theme: Theme; voices: Friction[] }>();
-  for (const f of data.frictions)
+  for (const f of data.frictions.filter((x) => x.status !== "解決した"))
     for (const theme of themesOf(f)) {
       const g = groups.get(theme.id) ?? { theme, voices: [] };
       g.voices.push(f);

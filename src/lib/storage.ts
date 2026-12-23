@@ -93,7 +93,7 @@ export function parseAppData(raw: string): AppData {
   list("frictions", "つまずきの声", (o) =>
     str(o, "id", "quote", "memo") && date(o.date) && ref(o.guideId) &&
     (o.traineeId === undefined || ref(o.traineeId)) && (o.speaker === undefined || typeof o.speaker === "string") &&
-    (o.point === undefined || typeof o.point === "string") &&
+    (o.point === undefined || typeof o.point === "string") && (o.solvedAt === undefined || date(o.solvedAt)) &&
     one(o.severity, SEVERITIES) && one(o.status, FRICTION_STATUSES) &&
     (o.advices === undefined || (Array.isArray(o.advices) &&
       o.advices.every((a) => isObj(a) && str(a, "id", "text") && date(a.date)))));

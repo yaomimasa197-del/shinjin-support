@@ -34,7 +34,7 @@ export default function Clients() {
 
   return (
     <>
-      <PageHead title="担当客先と仕事量" lead="客先ごとの月間件数から、一人ひとりの仕事量を比べます。件数はおおよそでかまいません。">
+      <PageHead art="clients" title="担当客先と仕事量" lead="客先ごとの月間件数から、一人ひとりの仕事量を比べます。件数はおおよそでかまいません。">
         <Button kind="main" onClick={() => setEditing({ id: newId(), name: "", traineeId: data.trainees[0]?.id ?? null, orders: 0, purchases: 0, inquiries: 0 })}>客先を追加</Button>
       </PageHead>
 

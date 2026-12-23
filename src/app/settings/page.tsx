@@ -31,7 +31,7 @@ export default function Settings() {
 
   return (
     <>
-      <PageHead title="データ管理" lead="記録はこのブラウザの中だけに保存されます。ほかの端末や人とは自動で共有されません。" />
+      <PageHead art="settings" title="データ管理" lead="記録はこのブラウザの中だけに保存されます。ほかの端末や人とは自動で共有されません。" />
       <div className="max-w-2xl space-y-5">
         <section className={cardCls}>
           <h2 className="text-lg font-bold">控えを残す</h2>
