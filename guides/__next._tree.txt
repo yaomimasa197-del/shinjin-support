@@ -1,4 +1,4 @@
-:HL["/shinjin-support/_next/static/chunks/2zxoqulqecal4.css","style"]
+:HL["/shinjin-support/_next/static/chunks/1poujsuilhdj8.css","style"]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"guides","h":96,"c":"$Q2"}]]
-0:{"b":"U2eOaHGa-WIMu5jlmvHAM","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"hPkP-ql52qQLItMXhzr33","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
