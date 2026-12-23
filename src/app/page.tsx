@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { BLOOM, Character, Plant } from "@/components/art";
-import { SKILL_SHORT, SkillIcon } from "@/components/icons";
+import { BLOOM, Character, characterColor, Plant } from "@/components/art";
+import { SKILL_COLOR, SKILL_SHORT, SkillBadge } from "@/components/icons";
 import { cardCls, Quote, Tag } from "@/components/ui";
 import { achievements, buildIssues, commonIssues, dueText, Issue, LEVELS, skillScores, Tier, traineeStatus, workload } from "@/lib/analysis";
 import { themesOf } from "@/lib/points";
@@ -12,7 +12,7 @@ import { addDays, daysBetween, jpDate, today } from "@/lib/util";
 
 const TIER_CLS: Record<Tier, string> = {
   今日中に: "bg-bad text-white",
-  今週中に: "bg-[#f5ead8] text-[#6b4a14]",
+  今週中に: "bg-[#ffe2ae] text-[#6b3f00]",
   様子を見る: "bg-page text-sub",
 };
 const linkBtn = "inline-block whitespace-nowrap rounded-lg border px-4 py-2 font-bold";
@@ -34,7 +34,7 @@ function CommonIssues() {
         {list.map((x) => (
           <li key={x.theme.id}>
             <Link href={`/frictions?theme=${encodeURIComponent(x.theme.id)}`} title={x.theme.tip} className={`${cardCls} flex h-full items-start gap-3 hover:border-main`}>
-              <SkillIcon skill={x.theme.skill} className="mt-0.5 size-5 text-sub" />
+              <SkillBadge skill={x.theme.skill} />
               <span className="min-w-0 flex-1">
                 <span className="block font-bold leading-snug">{x.theme.short}</span>
                 <span className="mt-1 flex flex-wrap gap-x-2">{x.people.map((n) => <span key={n} className="flex items-center gap-1 text-sm">{indexOf(n) >= 0 && <Character index={indexOf(n)} className="size-6" />}{n}</span>)}</span>
@@ -61,8 +61,8 @@ function Voices({ issue }: { issue: Issue }) {
 
 function MainIssue({ issue }: { issue: Issue }) {
   return (
-    <div className="rounded-lg bg-main-soft p-4">
-      <p className="flex items-start gap-2 text-sm text-sub"><SkillIcon skill={issue.skill} className="mt-0.5 size-4" />{issue.work}</p>
+    <div className="rounded-lg p-4" style={{ background: SKILL_COLOR[issue.skill].bg }}>
+      <p className="flex items-center gap-2 text-sm"><SkillBadge skill={issue.skill} small />{issue.work}</p>
       <p className="mt-1 text-lg font-bold leading-snug">{issue.short}</p>
       <p className="mt-2 font-bold"><span aria-hidden>→ </span><span className="sr-only">次に指導すること：</span>{issue.todo}</p>
       <Link href={issue.href} className={`${linkBtn} mt-3 border-main bg-main text-white hover:opacity-90`}>対応する</Link>
@@ -88,7 +88,7 @@ function Wins({ t, done, total }: { t: Trainee; done: number; total: number }) {
   const { solved, checking } = achievements(data, t);
   const list = (status: string) => `/frictions?who=${t.id}&status=${encodeURIComponent(status)}`;
   return (
-    <section aria-label={`${t.name}のできるようになったこと`} className="mb-4 rounded-lg border border-line p-4">
+    <section aria-label={`${t.name}のできるようになったこと`} className="mb-4 rounded-lg bg-[#e9f6ec] p-4">
       <h4 className="flex items-center gap-2 font-bold">できるようになったこと<span className="ml-auto text-lg">{solved.length}件</span></h4>
       {solved.length > 0 ? (
         <ul className="mt-2 space-y-1">
@@ -110,13 +110,14 @@ function Person({ t, issues, now }: { t: Trainee; issues: Issue[]; now: string }
   const { data } = useStore();
   const s = traineeStatus(data, t, now);
   const w = workload(data, t, now);
+  const index = data.trainees.findIndex((x) => x.id === t.id);
   // 達成した目標と、解決したつまずきの数だけ植物が育つ
   const grown = s.done.length + achievements(data, t).solved.length;
   const others = [...new Set(issues.flatMap((x) => x.points))].filter((x) => x !== issues[0].short);
   return (
     <section aria-label={t.name} className={cardCls}>
-      <div className="flex items-center gap-3">
-        <Character index={data.trainees.findIndex((x) => x.id === t.id)} />
+      <div className="-mx-5 -mt-5 flex items-center gap-3 rounded-t-[11px] px-5 py-3" style={{ background: `color-mix(in srgb, ${characterColor(index)} 50%, white)` }}>
+        <Character index={index} />
         <div className="min-w-0 flex-1">
           <h3 className="break-words text-xl font-bold">{t.name}</h3>
           <p className="text-sm text-sub">入社{daysBetween(t.startDate, now) + 1}日目</p>
@@ -129,7 +130,7 @@ function Person({ t, issues, now }: { t: Trainee; issues: Issue[]; now: string }
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-baseline justify-between gap-x-2"><b>レベル{s.level}</b><span className="text-sm text-sub">{s.label}</span></p>
           <div role="img" aria-label={`5段階中${s.level}`} className="mt-1 flex gap-1">
-            {LEVELS.map((l, i) => <span key={l} title={`レベル${i + 1} ${l}`} className={`h-2 flex-1 rounded-sm ${i < s.level ? "bg-chart" : "bg-line"}`} />)}
+            {LEVELS.map((l, i) => <span key={l} title={`レベル${i + 1} ${l}`} className={`h-2 flex-1 rounded-sm ${i < s.level ? "bg-[#3f9d63]" : "bg-line"}`} />)}
           </div>
           <p className="mt-1 text-sm text-sub">達成 {grown}個・{grown < BLOOM ? `あと${BLOOM - grown}個で花が咲きます` : "花が咲きました"}</p>
         </div>
@@ -147,7 +148,7 @@ function Person({ t, issues, now }: { t: Trainee; issues: Issue[]; now: string }
       {others.length > 0 && (
         <div className="mb-4">
           <p className="text-sm text-sub">ほかのつまずき</p>
-          <ul className="mt-1 flex flex-wrap gap-1.5">{others.map((x) => <li key={x} className="rounded-md bg-page px-2 py-0.5 text-sm">{x}</li>)}</ul>
+          <ul className="mt-1 flex flex-wrap gap-1.5">{others.map((x) => <li key={x} className="rounded-md bg-voice px-2 py-0.5 text-sm">{x}</li>)}</ul>
         </div>
       )}
 
@@ -156,8 +157,8 @@ function Person({ t, issues, now }: { t: Trainee; issues: Issue[]; now: string }
       <dl className="space-y-2">
         {skillScores(data, t).map((x) => (
           <div key={x.skill} className="grid grid-cols-[6.5rem_1fr_2.75rem] items-center gap-2" title={x.skill}>
-            <dt className="flex items-center gap-2 text-sm"><SkillIcon skill={x.skill} className="size-4 text-sub" />{SKILL_SHORT[x.skill]}</dt>
-            <dd aria-hidden className="h-2 rounded-sm bg-line"><div className="h-full rounded-sm bg-chart" style={{ width: `${x.percent}%` }} /></dd>
+            <dt className="flex items-center gap-2 text-sm"><SkillBadge skill={x.skill} small />{SKILL_SHORT[x.skill]}</dt>
+            <dd aria-hidden className="h-2 rounded-sm bg-line"><div className="h-full rounded-sm" style={{ width: `${x.percent}%`, background: SKILL_COLOR[x.skill].fg }} /></dd>
             <dd className="text-right text-sm tabular-nums">{x.percent}%</dd>
           </div>
         ))}

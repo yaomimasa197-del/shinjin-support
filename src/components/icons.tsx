@@ -25,3 +25,22 @@ export function SkillIcon({ skill, className = "size-5" }: { skill: Skill; class
   );
 }
 
+
+/** 力ごとの色。fg は線と棒、bg は淡い背景 */
+export const SKILL_COLOR: Record<Skill, { fg: string; bg: string }> = {
+  "進行・納期の管理": { fg: "#2f7fc1", bg: "#e6f1fa" },
+  メール対応: { fg: "#c07a10", bg: "#fcf1dc" },
+  電話対応: { fg: "#23946b", bg: "#e2f4ec" },
+  社内システム操作: { fg: "#8a62c4", bg: "#f0eafa" },
+  その他: { fg: "#c65f7c", bg: "#fbeaef" },
+};
+
+/** 色つきの丸い下地にのせたアイコン */
+export function SkillBadge({ skill, small = false }: { skill: Skill; small?: boolean }) {
+  const c = SKILL_COLOR[skill];
+  return (
+    <span className={`inline-flex shrink-0 items-center justify-center rounded-lg ${small ? "size-6" : "size-10"}`} style={{ color: c.fg, background: c.bg }}>
+      <SkillIcon skill={skill} className={small ? "size-4" : "size-6"} />
+    </span>
+  );
+}
