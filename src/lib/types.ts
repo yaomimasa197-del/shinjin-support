@@ -1,6 +1,10 @@
 export const PERIODS = ["入社1週目", "入社2週目", "入社3週目", "1ヶ月目", "2ヶ月目", "3ヶ月目以降"] as const;
 export type Period = (typeof PERIODS)[number];
 
+/** 営業事務で伸ばしたい力 */
+export const SKILLS = ["進行・納期の管理", "メール対応", "電話対応", "社内システム操作", "その他"] as const;
+export type Skill = (typeof SKILLS)[number];
+
 export const GOAL_STATUSES = ["未着手", "進行中", "要フォロー", "達成"] as const;
 export type GoalStatus = (typeof GOAL_STATUSES)[number];
 
@@ -19,6 +23,7 @@ export interface Trainee {
 export interface Guide {
   id: string;
   title: string;
+  skill: Skill;
   period: Period;
   tools: string;
   steps: string[];
@@ -69,6 +74,18 @@ export interface Friction {
   advices: Advice[];
 }
 
+/** 担当客先と、1か月あたりのおおよその件数 */
+export interface Client {
+  id: string;
+  name: string;
+  /** 担当する新人。決まっていなければ null */
+  traineeId: string | null;
+  orders: number;
+  purchases: number;
+  /** 見積・納期回答・問い合わせ */
+  inquiries: number;
+}
+
 export interface AppData {
   version: 1;
   trainees: Trainee[];
@@ -76,4 +93,7 @@ export interface AppData {
   goals: Goal[];
   progress: Progress[];
   frictions: Friction[];
+  clients: Client[];
+  /** 1人が1か月に受け持つ件数の目安 */
+  standardLoad: number;
 }

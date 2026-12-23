@@ -93,7 +93,7 @@ function Goals() {
             <Field label="達成とみなす基準"><textarea className={inputCls} value={goal.description} onChange={(e) => setGoal({ ...goal, description: e.target.value })} /></Field>
             <Field label="時期"><Select value={goal.period} options={PERIODS} onChange={(p) => setGoal({ ...goal, period: p })} /></Field>
             <Field label="期限" hint="入社日から何日後か"><input type="number" required min={0} max={730} className={inputCls} value={goal.dueDays} onChange={(e) => setGoal({ ...goal, dueDays: Math.round(Number(e.target.value)) })} /></Field>
-            <Field label="関連する手順書"><Select value={goal.guideId ?? ""} options={[{ value: "", label: "なし" }, ...data.guides.map((g) => ({ value: g.id, label: g.title }))]} onChange={(v) => setGoal({ ...goal, guideId: v || null })} /></Field>
+            <Field label="関連する手順書" hint="「メール対応」などの力の集計にも使います"><Select value={goal.guideId ?? ""} options={[{ value: "", label: "なし" }, ...data.guides.map((g) => ({ value: g.id, label: g.title }))]} onChange={(v) => setGoal({ ...goal, guideId: v || null })} /></Field>
             <Button kind="main" type="submit">目標を保存する</Button>
           </form>
         </Modal>
@@ -111,6 +111,7 @@ function Goals() {
               <Button kind="main" type="submit">保存する</Button>
               {data.trainees.some((t) => t.id === person.id) && <ConfirmButton label="この新人を削除" confirm="進み具合の記録ごと削除する" onConfirm={() => {
                 update((d) => ({ ...d, trainees: d.trainees.filter((t) => t.id !== person.id), progress: d.progress.filter((p) => p.traineeId !== person.id),
+                  clients: d.clients.map((c) => (c.traineeId === person.id ? { ...c, traineeId: null } : c)),
                   // 声は残し、誰の言葉だったかも名前で残す
                   frictions: d.frictions.map((f) => (f.traineeId === person.id ? { ...f, traineeId: null, speaker: person.name } : f)) }));
                 setWho(""); setPerson(null);

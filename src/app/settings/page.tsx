@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Button, cardCls, ConfirmButton, PageHead } from "@/components/ui";
-import { createSampleData } from "@/lib/sample";
+import { addStarterContent, createSampleData } from "@/lib/sample";
 import { parseAppData } from "@/lib/storage";
 import { useStore } from "@/lib/store";
 import { AppData } from "@/lib/types";
@@ -54,6 +54,11 @@ export default function Settings() {
               </div>
             </div>
           )}
+        </section>
+        <section className={cardCls}>
+          <h2 className="text-lg font-bold">営業事務の手順書と目標を足す</h2>
+          <p className="mb-3 text-sub">見積書の作成、納期の回答、価格改定、売上の計上などのひな形を追加します。今の新人・声・進み具合は消えません。</p>
+          <Button onClick={() => { update(addStarterContent); setNotice("足りない手順書と目標を追加しました"); }}>営業事務のひな形を追加する</Button>
         </section>
         <section className={cardCls}>
           <h2 className="text-lg font-bold">最初の状態に戻す</h2>

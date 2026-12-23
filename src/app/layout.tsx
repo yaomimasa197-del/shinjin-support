@@ -5,7 +5,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "新人育成ノート",
-  description: "新人事務社員の指導手順・目標・つまずきの声をまとめる、指導者のためのツール",
+  description: "商社の営業事務の新人の指導手順・目標・つまずきの声をまとめる、指導者のためのツール",
   robots: { index: false, follow: false },
 };
 

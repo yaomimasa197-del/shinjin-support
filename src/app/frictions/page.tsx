@@ -3,7 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { Bars, Button, cardCls, ConfirmButton, Field, inputCls, Modal, PageHead, Quote, Select, Tag } from "@/components/ui";
-import { countByGuide, countByTheme, countWords, guideName, makeDraft, voiceName } from "@/lib/analysis";
+import { countByGuide, countBySkill, countByTheme, countWords, guideName, makeDraft, THEMES, themesOf, voiceName } from "@/lib/analysis";
 import { useStore } from "@/lib/store";
 import { Advice, Friction, FRICTION_STATUSES, FrictionStatus, SEVERITIES } from "@/lib/types";
 import { jpDate, newId, today } from "@/lib/util";
@@ -90,6 +90,7 @@ function Frictions() {
   const params = useSearchParams();
   const opened = params.get("open");
   const [who, setWho] = useState(params.get("who") ?? "");
+  const [theme, setTheme] = useState(params.get("theme") ?? "");
   const [guide, setGuide] = useState(params.get("guide") ?? "");
   const [status, setStatus] = useState<FrictionStatus | "">(FRICTION_STATUSES.find((s) => s === params.get("status")) ?? "");
   const [word, setWord] = useState("");
@@ -99,7 +100,7 @@ function Frictions() {
   const patch = (id: string, p: Partial<Friction>) => update((d) => ({ ...d, frictions: d.frictions.map((f) => (f.id === id ? { ...f, ...p } : f)) }));
 
   const list = data.frictions
-    .filter((f) => (!who || (f.traineeId ?? "none") === who) && (!guide || (f.guideId ?? "none") === guide) && (!status || f.status === status) && (!word || f.quote.includes(word)))
+    .filter((f) => (!who || (f.traineeId ?? "none") === who) && (!guide || (f.guideId ?? "none") === guide) && (!status || f.status === status) && (!word || f.quote.includes(word)) && (!theme || themesOf(f.quote).some((t) => t.id === theme)))
     .sort((a, b) => Number(b.id === opened) - Number(a.id === opened) || b.date.localeCompare(a.date));
   const people = [...data.trainees.map((t) => ({ value: t.id, label: t.name })), { value: "none", label: "匿名" }];
   const guideOpts = data.guides.map((g) => ({ value: g.id, label: g.title }));
@@ -110,9 +111,10 @@ function Frictions() {
         <Button kind="main" onClick={() => setAdding({ id: newId(), traineeId: who === "none" ? null : who || "?", guideId: null, date: today(), quote: "", severity: "中", status: "未対応", memo: "", advices: [] })}>声を記録する</Button>
       </PageHead>
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <Field label="新人"><Select value={who} onChange={setWho} options={[{ value: "", label: "全員" }, ...people]} /></Field>
         <Field label="業務"><Select value={guide} onChange={setGuide} options={[{ value: "", label: "すべて" }, ...guideOpts, { value: "none", label: "業務の指定なし" }]} /></Field>
+        <Field label="つまずきの種類"><Select value={theme} onChange={setTheme} options={[{ value: "", label: "すべて" }, ...THEMES.map((t) => ({ value: t.id, label: t.label }))]} /></Field>
         <Field label="対応"><Select value={status} onChange={setStatus} options={[{ value: "", label: "すべて" }, ...FRICTION_STATUSES]} /></Field>
         <Field label="言葉で探す"><input type="search" className={inputCls} value={word} onChange={(e) => setWord(e.target.value)} /></Field>
       </div>
@@ -156,6 +158,7 @@ function Frictions() {
         <aside className="space-y-6">
           <section className={cardCls}><h2 className="mb-3 text-lg font-bold">つまずきやすいポイント</h2><Bars rows={countByTheme(list)} empty="まだ傾向は見つかっていません。" />
             <p className="mt-3 text-sm text-sub">原文に含まれる言葉から自動で分類した目安です。1つの声が複数に入ることがあります。</p></section>
+          <section className={cardCls}><h2 className="mb-3 text-lg font-bold">力ごとの件数</h2><Bars rows={countBySkill(data, list)} empty="声がありません。" /></section>
           <section className={cardCls}><h2 className="mb-3 text-lg font-bold">業務ごとの件数</h2><Bars rows={countByGuide(data, list)} empty="声がありません。" /></section>
           <section className={cardCls}><h2 className="mb-3 text-lg font-bold">くり返し出てくる言葉</h2>
             <div className="flex flex-wrap gap-2">{countWords(list).slice(0, 12).map((w) => <Button key={w.key} onClick={() => setWord(w.key)}>{w.label} {w.count}件</Button>)}</div>

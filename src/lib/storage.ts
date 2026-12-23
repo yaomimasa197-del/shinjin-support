@@ -1,7 +1,6 @@
 import {
-  AppData, FRICTION_STATUSES, GOAL_STATUSES, PERIODS, SEVERITIES,
+  AppData, FRICTION_STATUSES, GOAL_STATUSES, PERIODS, SEVERITIES, Skill, SKILLS,
 } from "./types";
-import { createSampleData } from "./sample";
 
 /**
  * 保存先の共通の窓口。DBに切り替えるときは、このインターフェースを実装した
@@ -40,6 +39,18 @@ class LocalStorageAdapter implements StorageAdapter {
   }
 }
 
+/** 以前のサンプルの声が、誰のものだったか */
+const OLD_SAMPLE_VOICES: Record<string, string> = {
+  f1: "t1", f2: "t2", f3: "t3", f4: "t1", f5: "t2", f6: "t1", f7: "t2", f8: "t1", f9: "t3",
+};
+
+const guessSkill = (title: string): Skill =>
+  /電話/.test(title) ? "電話対応"
+  : /メール/.test(title) ? "メール対応"
+  : /納期|発注|管理|優先|スケジュール/.test(title) ? "進行・納期の管理"
+  : /入力|システム|請求|見積|経費|勤怠|伝票/.test(title) ? "社内システム操作"
+  : "その他";
+
 type Obj = Record<string, unknown>;
 
 /** JSON文字列を検査してAppDataにする。形が違えば理由つきでエラーにする */
@@ -71,7 +82,7 @@ export function parseAppData(raw: string): AppData {
   list("trainees", "新人", (o) => str(o, "id", "name") && date(o.startDate));
   list("guides", "手順書", (o) =>
     str(o, "id", "title", "tools", "tips", "updatedAt") && one(o.period, PERIODS) &&
-    Array.isArray(o.steps) && o.steps.every((s) => typeof s === "string") &&
+    (o.skill === undefined || one(o.skill, SKILLS)) && Array.isArray(o.steps) && o.steps.every((s) => typeof s === "string") &&
     Array.isArray(o.faqs) && o.faqs.every((f) => isObj(f) && str(f, "q", "a")));
   list("goals", "目標", (o) =>
     str(o, "id", "title", "description") && one(o.period, PERIODS) &&
@@ -86,18 +97,24 @@ export function parseAppData(raw: string): AppData {
     (o.advices === undefined || (Array.isArray(o.advices) &&
       o.advices.every((a) => isObj(a) && str(a, "id", "text") && date(a.date)))));
 
+  const count = (x: unknown) => typeof x === "number" && Number.isFinite(x) && x >= 0;
+  if (v.clients !== undefined)
+    list("clients", "担当客先", (o) =>
+      str(o, "id", "name") && ref(o.traineeId) && count(o.orders) && count(o.purchases) && count(o.inquiries));
+  if (v.standardLoad !== undefined && !(count(v.standardLoad) && Number(v.standardLoad) > 0)) return fail("仕事量の目安");
+
   const data = v as unknown as AppData;
   // 以前の形式（名前を文字で保存、または匿名のみ）を、今の形式にそろえる
-  const samples = createSampleData().frictions;
   const frictions = data.frictions.map(({ speaker, ...f }) => {
     const known =
       f.traineeId !== undefined ? f.traineeId
       : speaker ? data.trainees.find((t) => t.name === speaker)?.id
-      : samples.find((x) => x.id === f.id && x.quote === f.quote)?.traineeId;
+      : OLD_SAMPLE_VOICES[f.id];
     const traineeId = data.trainees.some((t) => t.id === known) ? known! : null;
     return { ...f, traineeId, advices: f.advices ?? [], ...(!traineeId && speaker ? { speaker } : {}) };
   });
-  return { ...data, frictions };
+  const guides = data.guides.map((g) => ({ ...g, skill: g.skill ?? guessSkill(g.title) }));
+  return { ...data, guides, frictions, clients: data.clients ?? [], standardLoad: data.standardLoad ?? 100 };
 }
 
 export const storage: StorageAdapter = new LocalStorageAdapter();

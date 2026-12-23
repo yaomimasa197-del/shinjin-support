@@ -1,4 +1,4 @@
-import { AppData, Friction, Goal, Progress, Trainee } from "./types";
+import { AppData, Client, Friction, Goal, Progress, SKILLS, Trainee } from "./types";
 import { addDays, daysBetween, jpDate } from "./util";
 
 /** つまずきの種類。言葉が含まれていれば当てはまるとみなす（外部サービス不要） */
@@ -12,6 +12,41 @@ export interface Theme {
 }
 
 export const THEMES: Theme[] = [
+  {
+    id: "price", label: "価格改定・単価の切り替えで迷う",
+    words: ["価格改定", "単価", "値段", "適用日", "旧価格", "新価格"],
+    step: "見積・受注の前に、価格改定の一覧で（取引先・商品・適用日）を確かめ、適用日より後なら新しい単価を使う",
+    tip: "「注文日」「出荷日」のどちらで切り替わるかを先に確認し、適用日の前と後の例を1つずつ一緒に見る。",
+    answer: "（　　　）日の（注文・出荷）分から新しい単価になります。迷ったら、金額を出す前に営業へ確認してください。",
+  },
+  {
+    id: "priority", label: "仕事の順番・期限の管理が難しい",
+    words: ["納期", "どれから", "優先", "急ぎ", "忘れて", "後回し", "漏れ", "同時に", "締め切り", "期限"],
+    step: "仕事を受けたら、相手・期限・次に連絡する日を（　　　）の一覧表に書き、朝と夕方に見直す",
+    tip: "毎朝5分、今日の仕事を期限順に一緒に並べる。「お客様を待たせているもの」から先に、という基準を伝える。",
+    answer: "お客様を待たせているものを先にします。迷ったら、朝の時間か、その場で「どれを先にしますか」と聞いてください。",
+  },
+  {
+    id: "phone", label: "電話の聞き取り・受け答えが難しい",
+    words: ["電話", "聞き取れ", "早口", "保留", "取り次"],
+    step: "相手の社名・名前・用件を復唱する。聞き取れないときは「恐れ入ります、もう一度お願いいたします」と聞き返す",
+    tip: "よくかかってくる取引先の一覧と、聞き返す言い方を電話の横に置く。1日1回、2分だけ電話の練習をする。",
+    answer: "何度聞き返しても大丈夫です。「恐れ入ります、もう一度お名前をお願いいたします」と伝えてください。",
+  },
+  {
+    id: "mail", label: "メールの書き方・送り先に迷う",
+    words: ["メール", "返信", "文面", "敬語", "CC", "件名", "宛先"],
+    step: "（　　　）のひな形を使って書き、送る前に宛先・CC・添付・日付・数量を確かめる",
+    tip: "用件別のひな形と、取引先ごとのCCの一覧を渡す。10分考えて書けなければ見せてもらう。",
+    answer: "（　　　）のひな形を使ってください。CCには（　　　）を入れます。",
+  },
+  {
+    id: "system", label: "社内システムの操作でつまずく",
+    words: ["システム", "登録", "ボタン", "画面", "商品コード", "検索", "エラー", "保存"],
+    step: "（　　　）の画面を開き、（　　　）を入力して登録する。番号が表示されたら完了",
+    tip: "使う画面だけに絞り、画面の写しに番号をふって渡す。「この番号が出たら完了」という目印を教える。",
+    answer: "（　　　）の画面で操作します。（　　　）と表示されていれば完了です。",
+  },
   {
     id: "judge", label: "判断の基準が分からない",
     words: ["判断", "迷", "どっち", "どちら", "していいのか", "でいいのか", "違うこと"],
@@ -116,6 +151,40 @@ export function countWords(items: Friction[]) {
       if (/^[一-龠々ァ-ヶー]{2,}$/.test(segment) && !STOP.has(segment)) words.add(segment);
     return [...words].map((w) => ({ key: w, label: w }));
   }).filter((c) => c.count >= 2);
+}
+
+export interface CommonIssue { theme: Theme; voices: Friction[]; people: string[]; works: string[]; open: number }
+
+/** みんなに多いつまずき。同じ種類の声が2件以上あるものを、人数・件数の多い順に並べる */
+export function commonIssues(data: AppData): CommonIssue[] {
+  const uniq = (a: string[]) => [...new Set(a)];
+  return THEMES.map((theme) => {
+    const voices = data.frictions.filter((f) => themesOf(f.quote).includes(theme));
+    return {
+      theme, voices,
+      people: uniq(voices.map((f) => voiceName(data, f)).filter((n) => n !== "匿名")),
+      works: uniq(voices.filter((f) => f.guideId).map((f) => guideName(data, f.guideId))),
+      open: voices.filter((f) => f.status === "未対応").length,
+    };
+  })
+    .filter((x) => x.voices.length >= 2)
+    .sort((a, b) => b.people.length - a.people.length || b.voices.length - a.voices.length || b.open - a.open);
+}
+
+export const countBySkill = (data: AppData, items: Friction[]) =>
+  tally(items, (f) => {
+    const skill = data.guides.find((g) => g.id === f.guideId)?.skill ?? "その他";
+    return [{ key: skill, label: skill }];
+  });
+
+/** 力ごとの達成度（その力に関わる目標の平均）。目標がない力は出さない */
+export function skillScores(data: AppData, t: Trainee) {
+  return SKILLS.flatMap((skill) => {
+    const goals = data.goals.filter((g) => (data.guides.find((x) => x.id === g.guideId)?.skill ?? "その他") === skill);
+    if (!goals.length) return [];
+    const sum = goals.reduce((n, g) => n + getProgress(data, t.id, g.id).percent, 0);
+    return [{ skill, percent: Math.round(sum / goals.length) }];
+  });
 }
 
 export const getProgress = (data: AppData, traineeId: string, goalId: string): Progress =>
@@ -230,3 +299,34 @@ export function traineeStatus(data: AppData, t: Trainee, now: string) {
 
 export const dueText = (left: number) =>
   left < 0 ? `期限を${-left}日過ぎています` : left === 0 ? "今日が期限です" : `期限まであと${left}日`;
+
+export const clientTotal = (c: Client) => c.orders + c.purchases + c.inquiries;
+
+/**
+ * 仕事量と、仕事量を加味した進み具合
+ *   仕事量 … 担当客先の月間件数の合計 ÷ 1人分の目安。120%以上で「多い」、80%未満で「少なめ」
+ *   予定に対する進み … 期限が来た目標の達成度の平均
+ *   加味した進み … 目安を超えた割合だけ高く見る（最大1.3倍）。仕事量が少なくても下げない
+ */
+export function workload(data: AppData, t: Trainee, now: string) {
+  const clients = data.clients.filter((c) => c.traineeId === t.id);
+  const total = clients.reduce((n, c) => n + clientTotal(c), 0);
+  const load = Math.round((total / data.standardLoad) * 100);
+  const label = load >= 120 ? "多い" : load >= 80 ? "ふつう" : "少なめ";
+
+  const due = data.goals.filter((g) => dueDate(t, g) < now).map((g) => getProgress(data, t.id, g.id));
+  const pace = due.length ? Math.round(due.reduce((n, p) => n + p.percent, 0) / due.length) : null;
+  const adjusted = pace === null ? null : Math.round(pace * Math.min(1.3, Math.max(1, load / 100)));
+  const behind = due.some((p) => p.status !== "達成");
+
+  const view = !clients.length ? "担当客先を登録すると、仕事量と合わせて判断できます。"
+    : !due.length ? (label === "多い"
+      ? "まだ期限が来た目標はありませんが、仕事量は多めです。早めに様子を聞きましょう。"
+      : "期限が来た目標がまだないため、進みの判断はこれからです。まずは今のつまずきを解消しましょう。")
+    : behind && label === "多い" ? "仕事量の多さが遅れにつながっている可能性があります。教える前に、客先の割り振りや手伝いを検討しましょう。"
+    : behind ? `仕事量は${label === "ふつう" ? "目安どおり" : "少なめ"}です。量よりも、つまずきの解消を優先しましょう。`
+    : label === "多い" ? "仕事量が多い中で予定どおりです。無理をしていないか声をかけましょう。"
+    : label === "少なめ" ? "予定どおりで、余裕があります。慣れてきたら、担当を少しずつ増やせます。"
+    : "仕事量も進み具合も予定どおりです。";
+  return { clients, total, load, label, pace, adjusted, view };
+}

@@ -4,10 +4,10 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { Button, cardCls, ConfirmButton, Field, inputCls, Modal, PageHead, Select } from "@/components/ui";
 import { useStore } from "@/lib/store";
-import { Guide, PERIODS } from "@/lib/types";
+import { Guide, PERIODS, SKILLS } from "@/lib/types";
 import { jpDate, newId, today } from "@/lib/util";
 
-const blank = (): Guide => ({ id: newId(), title: "", period: "入社1週目", tools: "", steps: [""], tips: "", faqs: [], updatedAt: today() });
+const blank = (): Guide => ({ id: newId(), title: "", skill: "社内システム操作", period: "入社1週目", tools: "", steps: [""], tips: "", faqs: [], updatedAt: today() });
 
 function Editor({ initial, onClose, onSave }: { initial: Guide; onClose: () => void; onSave: (g: Guide) => void }) {
   const [g, setG] = useState(initial);
@@ -24,6 +24,7 @@ function Editor({ initial, onClose, onSave }: { initial: Guide; onClose: () => v
         onSave({ ...g, title: g.title.trim(), steps: g.steps.filter((s) => s.trim()), faqs: g.faqs.filter((f) => f.q.trim() || f.a.trim()), updatedAt: today() });
       }}>
         <Field label="業務名"><input required pattern=".*\S.*" className={inputCls} value={g.title} onChange={(e) => set({ title: e.target.value })} /></Field>
+        <Field label="伸ばしたい力"><Select value={g.skill} options={SKILLS} onChange={(skill) => set({ skill })} /></Field>
         <Field label="教える時期"><Select value={g.period} options={PERIODS} onChange={(period) => set({ period })} /></Field>
         <Field label="使う道具・システム"><input className={inputCls} value={g.tools} onChange={(e) => set({ tools: e.target.value })} /></Field>
         <fieldset>
@@ -92,7 +93,7 @@ function Guides() {
               <li key={x.id}>
                 <button type="button" aria-pressed={x.id === g.id} onClick={() => setPicked(x.id)}
                   className={`w-full rounded-lg border px-4 py-2 text-left ${x.id === g.id ? "border-main bg-main-soft" : "border-line bg-white hover:border-main"}`}>
-                  <span className="block text-sm text-sub">{x.period}</span><b>{x.title}</b>
+                  <span className="block text-sm text-sub">{x.period}・{x.skill}</span><b>{x.title}</b>
                 </button>
               </li>
             ))}
@@ -100,7 +101,7 @@ function Guides() {
           <article className={`${cardCls} min-w-0 space-y-6`}>
             <div>
               <h2 className="text-xl font-bold">{g.title}</h2>
-              <p className="text-sub">{g.period}・使うもの：{g.tools || "未記入"}・更新 {jpDate(g.updatedAt)}</p>
+              <p className="text-sub">{g.skill}・{g.period}・使うもの：{g.tools || "未記入"}・更新 {jpDate(g.updatedAt)}</p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <Button kind="main" onClick={() => setEditing(g)}>編集する</Button>
                 <Button onClick={() => save({ ...g, id: newId(), title: `${g.title}（コピー）`, updatedAt: today() }, "手順書を複製しました")}>複製する</Button>
