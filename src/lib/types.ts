@@ -45,17 +45,25 @@ export interface Progress {
   memo: string;
 }
 
+export interface Advice {
+  id: string;
+  date: string;
+  text: string;
+}
+
+/** 声は匿名で扱う。誰の言葉かは保存しない */
 export interface Friction {
   id: string;
-  /** 新人の名前、または匿名ラベル */
-  speaker: string;
   guideId: string | null;
   date: string;
   /** 新人の言葉（原文）。登録後は変更しない */
   quote: string;
   severity: Severity;
   status: FrictionStatus;
+  /** 指導者だけの覚え書き */
   memo: string;
+  /** 声への返事・助言 */
+  advices: Advice[];
 }
 
 export interface AppData {

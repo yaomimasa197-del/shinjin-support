@@ -20,7 +20,11 @@ class LocalStorageAdapter implements StorageAdapter {
     const raw = window.localStorage.getItem(KEY);
     if (raw === null) return null;
     try {
-      return parseAppData(raw);
+      const data = parseAppData(raw);
+      // 以前の形式で保存された名前を、ブラウザからも消す
+      const clean = JSON.stringify(data);
+      if (clean !== raw) window.localStorage.setItem(KEY, clean);
+      return data;
     } catch (e) {
       // 読めないデータも消さずに退避しておく
       window.localStorage.setItem(`${KEY}:broken`, raw);
@@ -79,9 +83,19 @@ export function parseAppData(raw: string): AppData {
     str(o, "goalId", "traineeId", "memo") && one(o.status, GOAL_STATUSES) &&
     typeof o.percent === "number" && o.percent >= 0 && o.percent <= 100);
   list("frictions", "つまずきの声", (o) =>
-    str(o, "id", "speaker", "quote", "memo") && date(o.date) && ref(o.guideId) &&
-    one(o.severity, SEVERITIES) && one(o.status, FRICTION_STATUSES));
-  return v as unknown as AppData;
+    str(o, "id", "quote", "memo") && date(o.date) && ref(o.guideId) &&
+    one(o.severity, SEVERITIES) && one(o.status, FRICTION_STATUSES) &&
+    (o.advices === undefined || (Array.isArray(o.advices) &&
+      o.advices.every((a) => isObj(a) && str(a, "id", "text") && date(a.date)))));
+
+  const data = v as unknown as AppData;
+  // 声は匿名。以前の形式にあった名前は取り除き、アドバイス欄を補う
+  const frictions = data.frictions.map((f) => {
+    const { speaker: _name, ...rest } = f as typeof f & { speaker?: string };
+    void _name;
+    return { ...rest, advices: f.advices ?? [] };
+  });
+  return { ...data, frictions };
 }
 
 export const storage: StorageAdapter = new LocalStorageAdapter();

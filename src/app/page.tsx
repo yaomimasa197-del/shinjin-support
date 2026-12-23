@@ -19,7 +19,6 @@ export default function Dashboard() {
       rate: items.length ? Math.round((done / items.length) * 100) : 0,
       late: items.filter((x) => x.p.status !== "達成" && dueDate(t, x.g) < now).length,
       follow: items.filter((x) => x.p.status === "要フォロー").length,
-      alert: alerts.find((a) => a.who === t.name),
     };
   });
   const sum = (f: (p: (typeof people)[number]) => number) => people.reduce((n, p) => n + f(p), 0);
@@ -94,7 +93,7 @@ export default function Dashboard() {
         {latest.map((f) => (
           <Link key={f.id} href={`/frictions?open=${f.id}`} className={`${cardCls} block hover:border-main`}>
             <Quote text={f.quote} />
-            <p className="mt-2 text-sub">{f.speaker}・{jpDate(f.date)}・{guideName(data, f.guideId)} <Tag value={f.status} /></p>
+            <p className="mt-2 text-sub">匿名・{jpDate(f.date)}・{guideName(data, f.guideId)}・アドバイス{f.advices.length}件 <Tag value={f.status} /></p>
           </Link>
         ))}
       </div>

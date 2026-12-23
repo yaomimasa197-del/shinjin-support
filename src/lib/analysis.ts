@@ -161,8 +161,8 @@ export function buildAlerts(data: AppData, now: string): Alert[] {
     if (f.status !== "未対応" || f.severity !== "高") continue;
     const waited = Math.max(0, daysBetween(f.date, now));
     out.push({
-      id: f.id, level: "急ぎ", who: f.speaker,
-      title: `「${guideName(data, f.guideId)}」でつまずいています`,
+      id: f.id, level: "急ぎ", who: "匿名の声",
+      title: `「${guideName(data, f.guideId)}」でのつまずき`,
       reason: `深刻度 高・${waited === 0 ? "今日の声" : `${waited}日前から未対応`}`,
       next: makeDraft(f).tip.split("\n")[0],
       href: `/frictions?open=${f.id}`,

@@ -101,8 +101,7 @@ function Goals() {
         <Modal title="新人の登録" onClose={() => setPerson(null)}>
           <form className="space-y-4" onSubmit={(e) => {
             e.preventDefault();
-            const old = data.trainees.find((t) => t.id === person.id)?.name;
-            update((d) => ({ ...d, trainees: upsert(d.trainees, person), frictions: d.frictions.map((f) => (old && f.speaker === old ? { ...f, speaker: person.name } : f)) }));
+            update((d) => ({ ...d, trainees: upsert(d.trainees, person) }));
             setPerson(null); setNotice("新人の情報を保存しました");
           }}>
             <Field label="名前" hint="「新人Aさん」などの呼び名でもかまいません"><input required pattern=".*\S.*" className={inputCls} value={person.name} onChange={(e) => setPerson({ ...person, name: e.target.value })} /></Field>
