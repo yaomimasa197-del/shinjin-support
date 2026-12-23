@@ -29,7 +29,7 @@ function Goals() {
 
   return (
     <>
-      <PageHead art="goals" title="目標と進み具合" lead="いつまでに何ができてほしいかを決め、今の状況を記録します。変更は自動で保存されます。">
+      <PageHead title="目標と進み具合" lead="いつまでに何ができてほしいかを決め、今の状況を記録します。変更は自動で保存されます。">
         <span className="flex flex-wrap gap-2">
           <Button onClick={() => setPerson({ id: newId(), name: "", startDate: now })}>新人を追加</Button>
           <Button kind="main" onClick={() => setGoal({ id: newId(), title: "", description: "", period: "入社1週目", dueDays: 7, guideId: null })}>目標を追加</Button>

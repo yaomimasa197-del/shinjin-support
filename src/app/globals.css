@@ -1,23 +1,23 @@
 @import "tailwindcss";
 
 @theme {
-  --color-page: #eaf4ff;
-  --color-ink: #26324d;
-  --color-sub: #55617c;
-  --color-line: #d5dff0;
-  --color-main: #3556c9;
-  --color-main-soft: #edf1ff;
-  --color-voice: #fff2bd;
-  --color-voice-line: #e5b93c;
+  --color-page: #f7f8f9;
+  --color-ink: #1f2a37;
+  --color-sub: #5b6673;
+  --color-line: #e1e5ea;
+  --color-main: #2f4b6e;
+  --color-main-soft: #f1f4f8;
+  --color-voice: #f7f5ef;
+  --color-voice-line: #d8d2c2;
   --color-bad: #b3292b;
   --color-warn: #8a5200;
   --color-ok: #006c10;
-  --color-chart: #257de0;
-  --font-sans: var(--font-round), "Hiragino Maru Gothic ProN", "Hiragino Sans", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+  --color-chart: #5b7ea6;
+  --font-sans: "Hiragino Sans", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
 }
 
 :root { color-scheme: light; }
-body { background: var(--color-page); color: var(--color-ink); line-height: 1.7; font-weight: 500; }
+body { background: var(--color-page); color: var(--color-ink); line-height: 1.7; }
 button, select, summary { cursor: pointer; }
 :focus-visible { outline: 3px solid var(--color-chart); outline-offset: 2px; }
 dialog::backdrop { background: rgb(28 43 45 / 0.5); }

@@ -2,7 +2,6 @@
 
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
-import { Medal } from "@/components/art";
 import { Bars, Button, cardCls, ConfirmButton, Field, inputCls, Modal, PageHead, Quote, Select, Tag } from "@/components/ui";
 import { countByGuide, countBySkill, countByTheme, countWords, guideName, makeDraft, voiceName } from "@/lib/analysis";
 import { POINT_NAMES, themesOf } from "@/lib/points";
@@ -115,7 +114,7 @@ function Frictions() {
 
   return (
     <>
-      <PageHead art="voices" title="つまずきの声" lead="誰が何でつまずいたかを、本人の言葉のまま残します。">
+      <PageHead title="つまずきの声" lead="誰が何でつまずいたかを、本人の言葉のまま残します。">
         <Button kind="main" onClick={() => setAdding({ id: newId(), traineeId: who === "none" ? null : who || "?", guideId: null, date: today(), quote: "", severity: "中", status: "未対応", memo: "", advices: [] })}>声を記録する</Button>
       </PageHead>
 
@@ -135,12 +134,12 @@ function Frictions() {
             <article key={f.id} className={`${cardCls} ${f.id === opened ? "!border-main ring-2 ring-main" : ""}`}>
               <Quote text={f.quote} />
               <p className="mt-3 text-sub"><b className="text-lg text-ink">{voiceName(data, f)}</b>・{jpDate(f.date)}・{guideName(data, f.guideId)} <Tag value={f.severity} prefix="深刻度 " /> <Tag value={f.status} /></p>
-              <ul aria-label="つまずき" className="mt-2 flex flex-wrap gap-1.5">{themesOf(f).map((x) => <li key={x.id} className="rounded-full bg-main-soft px-2.5 py-0.5 text-sm font-bold text-main">{x.short}</li>)}</ul>
+              <ul aria-label="つまずき" className="mt-2 flex flex-wrap gap-1.5">{themesOf(f).map((x) => <li key={x.id} className="rounded-md bg-main-soft px-2 py-0.5 text-sm font-bold text-main">{x.short}</li>)}</ul>
               {f.status === "解決した" && (
-                <p className="mt-3 flex items-center gap-2 font-bold"><Medal className="size-10" />できるようになりました{f.solvedAt && <span className="text-sm font-medium text-sub">{jpDate(f.solvedAt)}</span>}</p>
+                <p className="mt-3 flex items-baseline gap-2 font-bold text-ok"><span aria-hidden>✓</span>できるようになりました{f.solvedAt && <span className="text-sm font-medium text-sub">{jpDate(f.solvedAt)}</span>}</p>
               )}
               {f.advices.length > 0 && (
-                <section aria-label="アドバイス" className="mt-3 rounded-2xl bg-main-soft px-4 py-3">
+                <section aria-label="アドバイス" className="mt-3 rounded-lg bg-main-soft px-4 py-3">
                   <h3 className="font-bold">アドバイス</h3>
                   <ul className="divide-y divide-main/15">
                     {f.advices.map((a) => (
@@ -162,7 +161,7 @@ function Frictions() {
                   ? <Button onClick={() => setStatusOf(f.id, f.advices.length ? "指導反映済み" : "未対応")}>解決を取り消す</Button>
                   : <>
                     <Button kind={f.status === "未対応" ? "main" : "plain"} onClick={() => setAdvising({ f })}>アドバイスを書く</Button>
-                    <Button kind={f.status === "未対応" ? "plain" : "main"} onClick={() => { setStatusOf(f.id, "解決した"); setNotice(`${voiceName(data, f)}の「${themesOf(f)[0].short}」が解決しました！`); }}>解決した！</Button>
+                    <Button kind={f.status === "未対応" ? "plain" : "main"} onClick={() => { setStatusOf(f.id, "解決した"); setNotice(`${voiceName(data, f)}の「${themesOf(f)[0].short}」を解決済みにしました`); }}>解決した</Button>
                   </>}
                 <details className="min-w-0 flex-1">
                   <summary className="px-2 py-2 font-bold text-main">そのほか</summary>
